@@ -337,8 +337,8 @@ let private itemEditRows (model : TableAndElementRotationModel) (item : Item) (d
             | KeepItemPhoto, None
             | DroppedItemPhoto, _ -> []
         CommandControls.verbCommandOn ConstructorUiId.itemChoosePhotoButton (ControlCaption "Choose photo…") choosePhoto :: remove
-    [
-        WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ] :> IView
+    model.withDiscardQuestion (WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ]) dispatch
+    @ [
         itemsPanelField (ControlCaption "Label:") ConstructorUiId.itemLabelField draft.labelText (SetItemDraftLabel >> dispatch)
         itemInfoLine ConstructorUiId.itemModelText (ControlCaption $"Model: {(model.itemModelCaption item).value}")
         itemInfoLine ConstructorUiId.itemDialText (ControlCaption $"Dial: {item.dial.caption.value}")
@@ -371,8 +371,8 @@ let private itemCreateRows (model : TableAndElementRotationModel) (form : AddIte
     let dialBox (dial : ItemDial) : IView =
         itemsPanelChoice (Some (ConstructorUiId.newItemDialChoice form.dial)) (ConstructorUiId.newItemDialChoice dial) dial.caption (fun () ->
             dispatch (SetNewItemDial dial))
-    [
-        (ControlCaption "New item").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch)
+    model.withDiscardQuestion ((ControlCaption "New item").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch)) dispatch
+    @ [
         itemInfoLine ConstructorUiId.addItemChosenText chosen
         CommandControls.verbCommand ConstructorUiId.addItemChooseModelButton chooseCaption chooseModel |> itemsPanelListBox
         itemsPanelField (ControlCaption "Label:") ConstructorUiId.newItemLabelField form.labelText (SetNewItemLabel >> dispatch)

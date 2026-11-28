@@ -260,7 +260,7 @@ let private chosenStudyRows (model : TableAndElementRotationModel) (held : Study
         match model.kitWrites, model.pageMode with
         | ControlOffered, BrowsingPage -> [ CommandControls.verbCommand ConstructorUiId.pageEditButton (ControlCaption "Edit") (fun () -> dispatch BeginPageEdit) ]
         | ControlOffered, EditingPageEntry ->
-            [ WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ] :> IView ]
+            model.withDiscardQuestion (WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ]) dispatch
         | _ -> []
     let offers : IView list =
         match model.pageMode with
@@ -284,8 +284,8 @@ let private chosenStudyRows (model : TableAndElementRotationModel) (held : Study
 /// badge (spec 0050 S11.5; 0051 `.manual/007` 8.2, `.manual/010`).
 let private newStudyRows (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
     let chosen = model.studySurface.newStudyExperiments
-    [
-        (ControlCaption "New study").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch)
+    model.withDiscardQuestion ((ControlCaption "New study").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch)) dispatch
+    @ [
         DockPanel.create [
             DockPanel.margin (Thickness(0.0, 2.0, 0.0, 4.0))
             DockPanel.children [

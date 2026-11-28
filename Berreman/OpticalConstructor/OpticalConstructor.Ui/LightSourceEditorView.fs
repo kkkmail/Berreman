@@ -349,9 +349,9 @@ let private statusRow (m : LightSourceEditorModel) : IView =
             | None -> "")
     ] :> IView
 
+/// Save and Cancel, and while a dirty editor is being closed the discard question under them (spec 0051 `.manual/012`).
 let private actionsRow (m : LightSourceEditorModel) (dispatch : LightSourceEditorMsg -> unit) : IView =
-    match m.exit with
-    | LightSourceEditing ->
+    let saveCancel : IView =
         StackPanel.create [
             StackPanel.orientation Orientation.Horizontal
             StackPanel.children [
@@ -359,7 +359,7 @@ let private actionsRow (m : LightSourceEditorModel) (dispatch : LightSourceEdito
                 CommandControls.actionCommand ConstructorUiId.sourceCancelButton (ControlCaption "Cancel") NegativeCommand (fun () -> dispatch LightSourceCancelClicked)
             ]
         ] :> IView
-    | LightSourceConfirmingDiscard ->
+    let confirm : IView =
         StackPanel.create [
             yield! ConstructorUiId.sourceExitConfirm.groupAttributes<StackPanel> ()
             StackPanel.orientation Orientation.Horizontal
@@ -374,6 +374,10 @@ let private actionsRow (m : LightSourceEditorModel) (dispatch : LightSourceEdito
                 CommandControls.actionCommand ConstructorUiId.sourceKeepEditingButton (ControlCaption "Keep editing") PositiveCommand (fun () -> dispatch LightSourceKeepEditing)
             ]
         ] :> IView
+    match m.exit with
+    | LightSourceEditing -> saveCancel
+    | LightSourceConfirmingDiscard ->
+        StackPanel.create [ StackPanel.orientation Orientation.Vertical; StackPanel.spacing 4.0; StackPanel.children [ saveCancel; confirm ] ] :> IView
 
 let lightSourceEditorView (m : LightSourceEditorModel) (dispatch : LightSourceEditorMsg -> unit) : IView =
     StackPanel.create [

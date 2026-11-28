@@ -157,6 +157,39 @@ module EntryFlowTests =
             let note = boundsIn window (UiDriver.ById.findControl window ConstructorUiId.recordNoteField)
             Assert.True(create.Bottom <= note.Top, "Create heads the form, over everything it creates"))
 
+    /// `changed`, its draft changed, asked to Cancel and to leave by the page row: each time "Discard your changes?" lies
+    /// directly under the row with Cancel (spec 0051 `.manual/012`).
+    let internal assertAsksUnderCancel (name : string) (changed : TableAndElementRotationModel) (withWindow : TableAndElementRotationModel -> (Window -> unit) -> unit) : unit =
+        Assert.True((changed.pageDraftState = DraftChanged), $"{name}: the draft must have changed")
+        let away = if changed.flowStep = ItemsFlowStep then SetupsFlowStep else ItemsFlowStep
+        for leave in [ CancelPageDraft; ShowFlowStep away ] do
+            let asked = changed |> updateTableAndElementRotation leave
+            Assert.True(Option.isSome asked.leaveQuestionOpt, $"{name}: {leave} must ask first")
+            withWindow asked (fun window -> UiDriver.ById.assertQuestionUnderCancel window ConstructorUiId.pageCancelButton ConstructorUiId.pageLeaveQuestionText)
+
+    /// Spec 0051 `.manual/012`: "discard changes appears at the top but it must appear under the row with cancel" — on the
+    /// Setups, Experiments and Kit pages, in every Edit and Create.
+    [<Fact>]
+    [<Trait("Category", "ui-smoke")>]
+    let ``a changed draft asks "Discard your changes?" under the row with Cancel on Setups, Experiments and Kit`` () : unit =
+        let filled = ScrollExtentTests.filledExperiments ()
+        let onSetups = filled |> updateTableAndElementRotation (ShowFlowStep SetupsFlowStep)
+        let shownAt (model : TableAndElementRotationModel) (check : Window -> unit) : unit = withShown model 1000.0 1400.0 check
+        for name, changed in
+            [
+                "a setup's Edit", ScrollExtentTests.editingSetup () |> updateTableAndElementRotation (AddElement Placement.LinearPolarizer)
+                "New setup", onSetups |> updateTableAndElementRotation BeginPageCreate |> updateTableAndElementRotation (SetSetupName (ControlCaption "Bench two"))
+                "a setup's Copy…", onSetups |> updateTableAndElementRotation BeginSetupCopy
+                "an experiment's Edit", filled |> updateTableAndElementRotation BeginPageEdit |> updateTableAndElementRotation (SetExperimentDraftNotes (ControlCaption "changed"))
+                "New experiment", ScrollExtentTests.creatingExperiment ()
+                "the naming template's Edit",
+                filled
+                |> updateTableAndElementRotation (ShowFlowStep KitFlowStep)
+                |> updateTableAndElementRotation BeginPageEdit
+                |> updateTableAndElementRotation (SetNamingTemplateText (ControlCaption "{source} changed"))
+            ] do
+            assertAsksUnderCancel name changed shownAt
+
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
     let ``the page row leads with the constructor switch, then the pages, and ends with ? at its right`` () : unit =

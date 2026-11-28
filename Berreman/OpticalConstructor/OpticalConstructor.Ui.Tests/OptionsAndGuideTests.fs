@@ -182,3 +182,19 @@ module OptionsAndGuideTests =
                 UiDriver.ById.clickOn window InverseProblemGuide.choiceUiId
                 Assert.Equal<GuideKind list>([ InverseProblemGuide ], List.ofSeq chosen)
             finally window.Close())
+
+    /// Spec 0051 `.manual/012`: a changed delay's Cancel asks "Discard your changes?" under the row with Cancel.
+    [<Fact>]
+    let ``a changed delay's Cancel asks "Discard your changes?" under the row with Cancel`` () : unit =
+        HeadlessSession.run (fun () ->
+            let proxy, _, _ = recordingProxy (ToolTipDelay 1000) None
+            let window = OptionsWindow(proxy, HelpWindows(HelpProxy.create ()))
+            window.Show()
+            Dispatcher.UIThread.RunJobs()
+            try
+                (UiDriver.ById.findControl window ConstructorUiId.optionsToolTipDelayField :?> TextBox).Text <- "250"
+                Dispatcher.UIThread.RunJobs()
+                UiDriver.ById.invoke window ConstructorUiId.optionsCancelButton
+                Assert.True(window.IsVisible, "a changed Cancel asks first")
+                UiDriver.ById.assertQuestionUnderCancel window ConstructorUiId.optionsCancelButton ConstructorUiId.pageLeaveQuestionText
+            finally window.Close())

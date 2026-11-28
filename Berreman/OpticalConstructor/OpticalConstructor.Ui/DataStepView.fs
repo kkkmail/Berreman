@@ -167,7 +167,7 @@ let private dataSplitPanel (model : TableAndElementRotationModel) (dispatch : Ta
             Border.child (
                 StackPanel.create [
                     StackPanel.orientation Orientation.Vertical
-                    StackPanel.children ([ keyColumn ] @ (held.split.groups |> List.map (splitGroupRow model dispatch held)) @ [ actions ])
+                    StackPanel.children ([ keyColumn ] @ (held.split.groups |> List.map (splitGroupRow model dispatch held)) @ model.withDiscardQuestion actions dispatch)
                 ]
             )
         ]
@@ -296,7 +296,7 @@ let private dataPanel (model : TableAndElementRotationModel) (dispatch : TableAn
         | None -> []
     let actions : IView list =
         match editing with
-        | Some _ -> [ model.draftActions (ControlCaption "Save") dispatch ]
+        | Some _ -> model.draftActions (ControlCaption "Save") dispatch
         | None -> []
     Border.create (
         stepPanelFrame

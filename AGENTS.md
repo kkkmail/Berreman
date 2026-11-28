@@ -637,7 +637,9 @@ This is a spec-driven, gated repository.
   chosen one's block under the line it is on (`entryFlow`, `EntryFlowPanel`); Edit and New… open a draft in place, Save
   and Cancel take Edit's place on the line of what is edited and Create and Cancel head what is created (`draftVerbs`;
   the Data page keeps them under its points), Save (or Create) is withheld until the draft changed and writes once,
-  Cancel and every leave ask "Discard your changes?" when it did (`PageLeave`); a status shows on the page it was raised
+  Cancel and every leave ask "Discard your changes?" when it did (`PageLeave`), directly under the row holding Cancel
+  (`withDiscardQuestion`, spec 0051 `.manual/012`; the library editors and Options ask under theirs too); a status shows
+  on the page it was raised
   on (`kitStatusStep`); an entry's menu offers Copy name and Rename… (Rename re-points what references it). A new page
   follows them.
 - **Help is a window of its own** (`HelpText.fs`, `HelpWindow.fs`, spec 0051 `.manual/010`; STL VNC's help): the page

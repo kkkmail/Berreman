@@ -303,8 +303,8 @@ let private kitVerbsRow (model : TableAndElementRotationModel) (dispatch : Table
 let private namingTemplateRows (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
     match model.pageMode with
     | EditingPageEntry ->
-        [
-            DockPanel.create [
+        model.withDiscardQuestion
+            (DockPanel.create [
                 DockPanel.children [
                     StackPanel.create [
                         StackPanel.dock Dock.Right
@@ -320,9 +320,9 @@ let private namingTemplateRows (model : TableAndElementRotationModel) (dispatch 
                         TextBox.onTextChanged (Option.ofObj >> Option.map ControlCaption >> Option.iter (SetNamingTemplateText >> dispatch))
                     ]
                 ]
-            ]
-            :> IView
-        ]
+             ]
+             :> IView)
+            dispatch
     | BrowsingPage
     | CreatingPageEntry ->
         let edit : IView list =

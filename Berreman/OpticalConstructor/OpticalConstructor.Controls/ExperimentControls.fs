@@ -145,7 +145,9 @@ module ExperimentControls =
 
         /// This series of angles in degrees as a rotation chart's XY view draws it (spec 0051 `.manual/004`): an x outside
         /// 0–360° is moved into it by whole turns, as a dial read through 0° or round several turns reads, and the points
-        /// are sorted by x, so the line joins neighbouring angles rather than successive captures.
+        /// are sorted by x, so the line joins neighbouring angles rather than successive captures. A reading at 0° or
+        /// 360° is one angle, drawn at the end its neighbouring captures lie towards: at 0° beside one under 180°, at
+        /// 360° beside one over it, at both when it has one of each, so a full turn spans the whole axis (`.manual/012`).
         member this.inOneTurn : ChartSeries =
             let turned =
                 this.points
@@ -153,7 +155,26 @@ module ExperimentControls =
                     match point.x >= 0.0 && point.x <= fullTurnDegrees with
                     | true -> point
                     | false -> { point with x = point.x - fullTurnDegrees * floor (point.x / fullTurnDegrees) })
-            { this with points = turned |> List.sortBy (fun point -> point.x) }
+            let atTurnEnd (point : ChartPoint) : bool = point.x = 0.0 || point.x = fullTurnDegrees
+            let placed =
+                turned
+                |> List.indexed
+                |> List.collect (fun (index, point) ->
+                    match atTurnEnd point with
+                    | false -> [ point ]
+                    | true ->
+                        let neighbours =
+                            [ index - 1; index + 1 ]
+                            |> List.choose (fun at -> List.tryItem at turned)
+                            |> List.filter (fun neighbour -> not (atTurnEnd neighbour))
+                        let below = neighbours |> List.exists (fun neighbour -> neighbour.x < fullTurnDegrees / 2.0)
+                        let above = neighbours |> List.exists (fun neighbour -> neighbour.x > fullTurnDegrees / 2.0)
+                        match below, above with
+                        | true, true -> [ { point with x = 0.0 }; { point with x = fullTurnDegrees } ]
+                        | true, false -> [ { point with x = 0.0 } ]
+                        | false, true -> [ { point with x = fullTurnDegrees } ]
+                        | false, false -> [ point ])
+            { this with points = placed |> List.sortBy (fun point -> point.x) }
 
     /// Whether an added experiment is the one loaded in the editor (its row is highlighted).
     /// One end of the variation range, in the varied quantity's display unit (nm or °).

@@ -209,8 +209,8 @@ let private experimentEditRows
                 :> IView
                 labelledField (ControlCaption "Audit note:") ConstructorUiId.dataCorrectionNoteField model.dataDraft.correctionNote (SetCorrectionNote >> dispatch)
             ]
-    [
-        WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ] :> IView
+    model.withDiscardQuestion (WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ]) dispatch
+    @ [
         PageControls.copyableText ConstructorUiId.experimentDetailsText (model.experimentSetupLine experiment) []
         ExperimentControls.experimentEditorView model.experimentState (experimentHandlers model dispatch)
     ]
@@ -272,7 +272,7 @@ let experimentsPageView (model : TableAndElementRotationModel) (dispatch : Table
         | CreatingPageEntry, Some grid, _ ->
             [ (ControlCaption "New experiments from a setup grid").pageHeading; SetupGridView.setupGridView grid (setupGridHandlers dispatch) ]
         | CreatingPageEntry, None, Some active ->
-            [ (ControlCaption $"New experiment over {active.name.value}").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch) ]
+            model.withDiscardQuestion ((ControlCaption $"New experiment over {active.name.value}").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch)) dispatch
             @ sameSetupRows model dispatch
             @ [ ExperimentControls.experimentEditorView model.experimentState (experimentHandlers model dispatch) ]
             @ exportRows model dispatch

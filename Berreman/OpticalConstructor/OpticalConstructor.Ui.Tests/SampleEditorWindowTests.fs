@@ -794,7 +794,9 @@ module SampleEditorWindowTests =
             clickOn window ConstructorUiId.sampleEditorCancelButton.value
             Assert.True(window.IsVisible, "a dirty Cancel must not close silently")
             Assert.True(isPresent window ConstructorUiId.sampleEditorExitConfirm.value, "the discard confirm must appear")
-            Assert.False(isPresent window ConstructorUiId.sampleEditorSaveButton.value, "Save/Cancel are replaced by the confirm")
+            // Spec 0051 `.manual/012`: Save and Cancel stay, and the question lies directly under their row.
+            Assert.True(isPresent window ConstructorUiId.sampleEditorSaveButton.value, "Save and Cancel stay while the confirm asks")
+            UiDriver.assertQuestionUnderCancel window ConstructorUiId.sampleEditorCancelButton.value ConstructorUiId.sampleEditorExitConfirm.value
             // Discard closes WITHOUT persisting the edit.
             clickOn window ConstructorUiId.sampleEditorDiscardButton.value
             Assert.False(window.IsVisible)

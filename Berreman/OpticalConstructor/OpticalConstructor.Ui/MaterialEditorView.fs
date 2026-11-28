@@ -1194,7 +1194,10 @@ let private exitConfirmRow (dispatch : MaterialEditorMsg -> unit) : IView =
 let private actionsRow (m : MaterialEditorModel) (dispatch : MaterialEditorMsg -> unit) : IView =
     match m.exit with
     | MaterialEditing -> saveCancelRow dispatch m.mode
-    | MaterialConfirmingDiscard -> exitConfirmRow dispatch
+    // Spec 0051 `.manual/012`: the question under the row with Cancel, which stays.
+    | MaterialConfirmingDiscard ->
+        StackPanel.create [ StackPanel.orientation Orientation.Vertical; StackPanel.spacing 4.0; StackPanel.children [ saveCancelRow dispatch m.mode; exitConfirmRow dispatch ] ]
+        :> IView
 
 /// The whole editor — a two-pane vertical split (spec 0038 step 032). Edit mode: LEFT pane = the
 /// identity rows + the progressive ladder inside a `ScrollViewer`, with the derived-model / gain /

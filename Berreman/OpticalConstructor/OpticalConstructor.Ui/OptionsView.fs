@@ -174,7 +174,6 @@ let optionsView (showHelp : unit -> unit) (model : OptionsModel) (dispatch : Opt
                 :> IView
             ]
             @ status
-            @ question
             @ [
                 StackPanel.create [
                     StackPanel.orientation Orientation.Horizontal
@@ -185,6 +184,8 @@ let optionsView (showHelp : unit -> unit) (model : OptionsModel) (dispatch : Opt
                 ]
                 |> View.withKey $"OptionsActions_{saveAvailability.isEnabled}"
                 :> IView
-            ])
+            ]
+            // Spec 0051 `.manual/012`: the discard question under the row with Cancel.
+            @ question)
     ]
     :> IView

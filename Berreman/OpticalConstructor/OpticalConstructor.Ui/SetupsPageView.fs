@@ -18,10 +18,11 @@ open OpticalConstructor.Domain.Kit
 open OpticalConstructor.Ui.TableAndElementRotationView
 open OpticalConstructor.Ui.KitPageFrame
 
-/// The new setup's or the copy's name, as typed, with Create and Cancel on its line (spec 0050 S8.2; 0051 `.manual/007`
-/// 5.4, 5.6, `.manual/010`).
-let private setupNameField (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView =
-    WrapPanel.create [
+/// The new setup's or the copy's name, as typed, with Create and Cancel on its line, the discard question under it (spec
+/// 0050 S8.2; 0051 `.manual/007` 5.4, 5.6, `.manual/010`, `.manual/012`).
+let private setupNameField (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
+    model.withDiscardQuestion
+        (WrapPanel.create [
         WrapPanel.orientation Orientation.Horizontal
         WrapPanel.margin (Thickness(0.0, 2.0, 0.0, 4.0))
         WrapPanel.children (
@@ -42,8 +43,9 @@ let private setupNameField (model : TableAndElementRotationModel) (dispatch : Ta
                 :> IView
             ]
             @ model.draftVerbs (ControlCaption "Create") dispatch)
-    ]
-    :> IView
+         ]
+         :> IView)
+        dispatch
 
 /// The chosen setup's line: its slots in light order, then Edit and Copy… while the kit takes writes; in Editing, Save and
 /// Cancel in Edit's place and Copy… withheld, one state at a time (spec 0051 `.manual/007` 1.2, 5.1, `.manual/010`).
@@ -65,8 +67,8 @@ let private setupLineRows (model : TableAndElementRotationModel) (setup : Setups
             ConstructorUiId.setupLineText
             (setup.slotLine model.kitItems)
             [ SelectableTextBlock.margin (Thickness(0.0, 0.0, 12.0, 4.0)); SelectableTextBlock.verticalAlignment VerticalAlignment.Center ]
-    [
-        DockPanel.create [
+    model.withDiscardQuestion
+        (DockPanel.create [
             DockPanel.horizontalAlignment HorizontalAlignment.Left
             DockPanel.children [
                 StackPanel.create [
@@ -77,8 +79,10 @@ let private setupLineRows (model : TableAndElementRotationModel) (setup : Setups
                 ]
                 line
             ]
-        ]
-        :> IView
+         ]
+         :> IView)
+        dispatch
+    @ [
         PageControls.copyableLine (ControlCaption $"Revision {setup.revision.value}") [ SelectableTextBlock.foreground (SolidColorBrush(Color.FromRgb(90uy, 90uy, 90uy))) ]
     ]
 
@@ -99,7 +103,9 @@ let setupsPageView (model : TableAndElementRotationModel) (dispatch : TableAndEl
         | CreatingPageEntry, Some NewSetupCreation ->
             [
                 (ControlCaption "New setup").pageHeading
-                setupNameField model dispatch
+            ]
+            @ setupNameField model dispatch
+            @ [
                 (ControlCaption "It starts from a light source and a detector. Add elements with the Add tab, and put the kit's items in the slots with the chips.").pageLine
                 setupTableView model dispatch EditableTable
             ]
@@ -110,7 +116,7 @@ let setupsPageView (model : TableAndElementRotationModel) (dispatch : TableAndEl
                 | None -> []
             [ (ControlCaption $"Copy of {source.value}").pageHeading ]
             @ line
-            @ [ setupNameField model dispatch ]
+            @ setupNameField model dispatch
         | _ ->
             let newVerb : IView list =
                 match model.kitWrites, model.pageMode with

@@ -511,6 +511,32 @@ module StudyViewTests =
                         "Create heads the New study form"))
             finally model.kit.close () |> SceneTestFixture.kitSuccess)
 
+    /// Spec 0051 `.manual/012`: a study's changed Edit, New study and New fit run… ask under the row with Cancel.
+    [<Fact>]
+    let ``a changed study, new study or fit run draft asks "Discard your changes?" under the row with Cancel`` () : unit =
+        HeadlessSession.run (fun () ->
+            let model = TestAppScope.studyKitIn owner
+            try
+                let editing = inStudyEdit model
+                let study = (List.exactlyOne editing.kitStudies).name
+                let otherMode = FitMode.all |> List.find (fun mode -> mode <> (List.exactlyOne editing.kitStudies).settings.mode)
+                let changedStudy = editing |> updateTableAndElementRotation (StudyCommand (SetFitMode (study, otherMode)))
+                let newStudy =
+                    model
+                    |> updateTableAndElementRotation (ShowFlowStep UnknownsFlowStep)
+                    |> updateTableAndElementRotation BeginPageCreate
+                    |> updateTableAndElementRotation (SetNewStudyName (ControlCaption "Another study"))
+                let fitRun =
+                    let creating = inNewFitRun model
+                    let current =
+                        match creating.fitRunDraftOpt with
+                        | Some draft -> draft.mode
+                        | None -> failwith "New fit run… must open its form"
+                    creating |> updateTableAndElementRotation (SetFitRunDraftMode (FitMode.all |> List.find (fun mode -> mode <> current)))
+                for name, changed in [ "a study's Edit", changedStudy; "New study", newStudy; "New fit run…", fitRun ] do
+                    EntryFlowTests.assertAsksUnderCancel name changed withStudyWindow
+            finally model.kit.close () |> SceneTestFixture.kitSuccess)
+
     [<Fact>]
     let ``the New fit run form's mode choice drafts the mode, and the study keeps its own until a run starts`` () : unit =
         HeadlessSession.run (fun () ->

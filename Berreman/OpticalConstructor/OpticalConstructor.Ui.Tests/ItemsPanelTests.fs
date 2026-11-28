@@ -524,6 +524,16 @@ module ItemsPanelTests =
                     assertOneRowRightOf window ConstructorUiId.pageSaveButton ConstructorUiId.pageCancelButton
                     Assert.True(top window ConstructorUiId.pageSaveButton < top window ConstructorUiId.addItemChosenText, "Create and Cancel head the creation form"))))
 
+    /// Spec 0051 `.manual/012`: an item's changed Edit and New item… ask under the row with Cancel.
+    [<Fact>]
+    let ``a changed item draft asks "Discard your changes?" under the row with Cancel`` () : unit =
+        HeadlessSession.run (fun () ->
+            withScene (fun scene ->
+                let editing = scene |> update (AddItem cpl1Draft) |> inItemEdit cpl1Id |> update (SetItemDraftLabel (ControlCaption "CPL9"))
+                let creating = scene |> update (ShowFlowStep ItemsFlowStep) |> update BeginPageCreate |> update (SetNewItemLabel (ControlCaption "X1"))
+                for name, changed in [ "an item's Edit", editing; "New item…", creating ] do
+                    EntryFlowTests.assertAsksUnderCancel name changed withItemsPanel))
+
     [<Fact>]
     let ``the parameter editor offers Known and Unknown, and Set and Cancel on one row`` () : unit =
         HeadlessSession.run (fun () ->

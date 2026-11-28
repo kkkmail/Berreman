@@ -500,6 +500,28 @@ module DataStepTests =
         Assert.Equal("ExperimentMatrix", ConstructorUiId.experimentMatrix.value)
         Assert.Equal("ExperimentMatrixEntry_1", (ConstructorUiId.experimentMatrixEntry (ExperimentId 1)).value)
 
+    /// Spec 0051 `.manual/012`: the Data page's changed Edit asks under the row with Cancel, and a leave with a split open
+    /// asks under the split's Apply and Cancel.
+    [<Fact>]
+    let ``a changed Data edit, or a leave with a split open, asks "Discard your changes?" under the row with Cancel`` () : unit =
+        HeadlessSession.run (fun () ->
+            withReviewModel (fun model ->
+                let changed = reviewingInEdit model |> updateTableAndElementRotation (DraftIncludePoint (MappedPointNumber 2))
+                let shown (asked : TableAndElementRotationModel) (check : Window -> unit) : unit = withDataStepWindow asked (fun window _ -> check window)
+                EntryFlowTests.assertAsksUnderCancel "the Data page's Edit" changed shown)
+            withDataStepKit (fun kit ->
+                let splitting =
+                    {
+                        kit.loaded with
+                            dataSplitOpt = Some (phoneSplitOf kit.phoneFile)
+                            flowStep = DataFlowStep
+                            pageMode = CreatingPageEntry
+                    }
+                let asked = splitting |> updateTableAndElementRotation (ShowFlowStep ItemsFlowStep)
+                Assert.True(Option.isSome asked.leaveQuestionOpt, "leaving with a split open asks first")
+                withDataStepWindow asked (fun window _ ->
+                    UiDriver.ById.assertQuestionUnderCancel window ConstructorUiId.dataSplitCancelButton ConstructorUiId.pageLeaveQuestionText)))
+
     [<Fact>]
     let ``the split panel names its key column and lists each group matched, offered or unmatched, with Apply and Cancel in one row`` () : unit =
         HeadlessSession.run (fun () ->

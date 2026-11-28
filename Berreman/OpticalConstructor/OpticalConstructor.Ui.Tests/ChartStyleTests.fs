@@ -5,6 +5,7 @@ open Xunit
 open OpticalConstructor.Controls
 open OpticalConstructor.Controls.ExperimentChart
 open OpticalConstructor.Controls.ChartStyle
+open OpticalConstructor.Ui.TableAndElementRotationView
 
 /// Spec 0027 (030) — the pure chart-window STYLE model: the x-range is initialized to the DATA (not a
 /// default 0…1000); each chart part (header / axes / legend / series) is selectable and independently
@@ -303,9 +304,10 @@ module ChartStyleTests =
         match dialChart.xyViewSeries with
         | [ modelled; measured ] ->
             Assert.Equal(List.head dialChart.series, modelled)
-            Assert.Equal<float list>([ 0.0; 20.0; 40.0; 60.0; 60.0 ] @ List.init 14 (fun i -> 80.0 + 20.0 * float i), xsOf measured)
-            // The two readings at 60 keep their capture order, the first capture before the last.
-            Assert.Equal<float list>([ 3.0; 2.0; 1.0; 0.0; 18.0 ] @ List.init 14 (fun i -> 17.0 - float i), capturesOf measured)
+            Assert.Equal<float list>([ 0.0; 20.0; 40.0; 60.0; 60.0 ] @ List.init 14 (fun i -> 80.0 + 20.0 * float i) @ [ 360.0 ], xsOf measured)
+            // The two readings at 60 keep their capture order, the first capture before the last; the reading at 0°, between
+            // captures at 20° and 340°, is drawn at both ends of the turn (spec 0051 `.manual/012`).
+            Assert.Equal<float list>([ 3.0; 2.0; 1.0; 0.0; 18.0 ] @ List.init 14 (fun i -> 17.0 - float i) @ [ 3.0 ], capturesOf measured)
         | other -> Assert.Fail($"expected two series, got %d{List.length other}")
         // What the polar view draws.
         Assert.Equal<float list>(labRun, xsOf (List.item 1 dialChart.series))
@@ -315,9 +317,37 @@ module ChartStyleTests =
         let chart = { dialChart with series = [ captured [ 380.0; -20.0; 720.0; 360.0; 0.0 ] ] }
         match chart.xyViewSeries with
         | [ turned ] ->
-            Assert.Equal<float list>([ 0.0; 0.0; 20.0; 340.0; 360.0 ], xsOf turned)
-            Assert.Equal<float list>([ 2.0; 4.0; 0.0; 1.0; 3.0 ], capturesOf turned)
+            // 720 is 0°, reached from the capture at 340°, so it is drawn at 360°; the readings at 0 and 360 beside it only
+            // stay as they read.
+            Assert.Equal<float list>([ 0.0; 20.0; 340.0; 360.0; 360.0 ], xsOf turned)
+            Assert.Equal<float list>([ 4.0; 0.0; 1.0; 2.0; 3.0 ], capturesOf turned)
         | other -> Assert.Fail($"expected one series, got %d{List.length other}")
+
+    /// Spec 0051 `.manual/012`: optics-mueller's CPL-(QZ#0)-CPL turns the dial once, from 100° down through 0° and round
+    /// to 100° again. Its XY view spans the whole turn beside the model: the reading at 0° also closes the line at 360°.
+    [<Fact>]
+    let ``the committed CPL-(QZ#0)-CPL run's XY view spans the whole turn, its reading at 0° closing the line at 360°`` () =
+        let session = TestAppScope.openCommittedReadOnly (Softellect.Sys.Primitives.FolderName "ChartStyleTests") BerremanTestSupport.OpticsMuellerKit
+        try
+            let model = session.model
+            let experiment = model.experimentCollection.experiments |> List.find (fun experiment -> experiment.name.value = "CPL-(QZ#0)-CPL")
+            let chart = OpticalConstructor.Ui.TableAndElementRotationView.chartForExperiment model experiment
+            let measured =
+                match model.measuredSeriesOpt experiment with
+                | Some series -> series
+                | None -> failwith "CPL-(QZ#0)-CPL's lab rows must read"
+            let shown = { chart with series = chart.series @ [ measured ] }
+            Assert.Equal(RotationXAxis, shown.xAxisKind)
+            Assert.Equal(19, measured.points.Length)
+            for series in shown.xyViewSeries do
+                Assert.Equal((0.0, 360.0), ((List.head series.points).x, (List.last series.points).x))
+            let drawn = List.last shown.xyViewSeries
+            let atZero = measured.points |> List.filter (fun point -> point.x = 0.0) |> List.exactlyOne
+            Assert.Equal((atZero.y, atZero.y), ((List.head drawn.points).y, (List.last drawn.points).y))
+            Assert.Equal(measured.points.Length + 1, drawn.points.Length)
+        finally
+            try session.opened.library.kit.close () |> TestAppScope.readKitResult OpticalConstructor.Domain.Kit.KitFile.fileName
+            finally TestAppScope.assertCommittedUnchanged BerremanTestSupport.OpticsMuellerKit session.recorded
 
     [<Fact>]
     let ``an incidence or a non-angular chart's XY view draws its series as they are`` () =

@@ -214,6 +214,20 @@ module UiDriver =
         | peer -> Assert.Fail $"{id} offers no Invoke or Toggle pattern ({peer.GetType().Name})"
         Dispatcher.UIThread.RunJobs()
 
+    /// Spec 0051 `.manual/012`: "discard changes … must appear under the row with cancel": `question`, shown once, starts
+    /// directly under the row that holds `cancel`, with nothing between them.
+    let assertQuestionUnderCancel (window : Window) (cancel : string) (question : string) : unit =
+        let boundsOf (id : string) : Rect =
+            let control = findControl window id
+            match control.TranslatePoint(Point(0.0, 0.0), window) |> Option.ofNullable with
+            | Some corner -> Rect(corner, control.Bounds.Size)
+            | None -> failwith $"{id} is not in the window"
+        let row = boundsOf cancel
+        let asked = boundsOf question
+        let gap = asked.Top - row.Bottom
+        Assert.True(gap >= -0.5 && gap < 40.0, $"{question} must lie directly under the row with {cancel}: its top is %.0f{gap} px from that row's bottom")
+        Assert.Equal(1, (controlsWithId window question).Length)
+
     /// The same driver over the typed id.
     module ById =
         let controlsWithId (root : Visual) (id : ConstructorUiId) : Control list = controlsWithId root id.value
@@ -227,3 +241,5 @@ module UiDriver =
         let isChosen (window : Window) (id : ConstructorUiId) : bool = isChosen window id.value
         let clickOn (window : Window) (id : ConstructorUiId) : unit = clickOn window id.value
         let invoke (window : Window) (id : ConstructorUiId) : unit = invoke window id.value
+        let assertQuestionUnderCancel (window : Window) (cancel : ConstructorUiId) (question : ConstructorUiId) : unit =
+            assertQuestionUnderCancel window cancel.value question.value

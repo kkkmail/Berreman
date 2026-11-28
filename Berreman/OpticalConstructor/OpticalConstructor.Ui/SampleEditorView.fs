@@ -1182,7 +1182,10 @@ let private exitConfirmRow (dispatch : SampleEditorMsg -> unit) : IView =
 let private actionsRow (m : SampleEditorModel) (dispatch : SampleEditorMsg -> unit) : IView =
     match m.exit with
     | Editing -> saveCancelRow dispatch
-    | ConfirmingDiscard -> exitConfirmRow dispatch
+    // Spec 0051 `.manual/012`: the question under the row with Cancel, which stays.
+    | ConfirmingDiscard ->
+        StackPanel.create [ StackPanel.orientation Orientation.Vertical; StackPanel.spacing 4.0; StackPanel.children [ saveCancelRow dispatch; exitConfirmRow dispatch ] ]
+        :> IView
 
 /// The whole editor: identity + facets on top (material picking moved to the per-layer Choose
 /// material… verbs — spec 0038 step 019); the bulk toolbars, QWOT row, status line and the

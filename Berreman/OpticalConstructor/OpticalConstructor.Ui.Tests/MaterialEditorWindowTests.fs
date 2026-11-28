@@ -1136,7 +1136,9 @@ module MaterialEditorWindowTests =
             Assert.True(isPresent window ConstructorUiId.materialEditorExitConfirm.value, "the discard confirm must appear")
             Assert.True(isPresent window ConstructorUiId.materialEditorDiscardButton.value, "Discard changes must be offered")
             Assert.True(isPresent window ConstructorUiId.materialEditorKeepEditingButton.value, "Keep editing must be offered")
-            Assert.False(isPresent window ConstructorUiId.materialEditorSaveButton.value, "Save/Cancel are replaced by the confirm")
+            // Spec 0051 `.manual/012`: Save and Cancel stay, and the question lies directly under their row.
+            Assert.True(isPresent window ConstructorUiId.materialEditorSaveButton.value, "Save and Cancel stay while the confirm asks")
+            UiDriver.assertQuestionUnderCancel window ConstructorUiId.materialEditorCancelButton.value ConstructorUiId.materialEditorExitConfirm.value
             // Keep editing returns to the editor.
             clickOn window ConstructorUiId.materialEditorKeepEditingButton.value
             Assert.True(window.IsVisible)

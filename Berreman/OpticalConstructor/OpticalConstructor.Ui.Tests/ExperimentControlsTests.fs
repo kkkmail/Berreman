@@ -1345,7 +1345,8 @@ module ExperimentControlsTests =
             Assert.Equal(0.0, plot.Axes.Bottom.Min, 9)
             Assert.Equal(360.0, plot.Axes.Bottom.Max, 9)
             match drawn () with
-            | [ _; measured ] -> Assert.Equal<float list>(List.sort viewedReadings, measured |> List.map (fun p -> p.X))
+            // Spec 0051 `.manual/012`: the reading at 0°, between captures at 45° and 315°, also closes the line at 360°.
+            | [ _; measured ] -> Assert.Equal<float list>(List.sort viewedReadings @ [ 360.0 ], measured |> List.map (fun p -> p.X))
             | other -> Assert.Fail($"expected two XY series, got %d{List.length other}")
             toggle ()   // → polar
             let angleOf (p : ScottPlot.Coordinates) : float = (atan2 p.Y p.X * 180.0 / System.Math.PI + 360.0) % 360.0

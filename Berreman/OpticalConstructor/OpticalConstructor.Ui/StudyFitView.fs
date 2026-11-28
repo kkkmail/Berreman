@@ -78,7 +78,7 @@ let private newFitRunRows (model : TableAndElementRotationModel) (study : Study)
                         dispatch (SetFitRunDraftCalibration choice))))
         ]
         :> IView
-    let runs : IView list =
+    let runs : IView =
         let stages =
             match draft.mode with
             | JointFit -> [ JointStage, ConstructorUiId.studyRunFitButton, ControlCaption "Run joint" ]
@@ -87,8 +87,7 @@ let private newFitRunRows (model : TableAndElementRotationModel) (study : Study)
                     CalibrationStage, ConstructorUiId.studyRunStageOneButton, ControlCaption "Run stage 1 (calibration)"
                     ObjectStage, ConstructorUiId.studyRunStageTwoButton, ControlCaption "Run stage 2 (objects)"
                 ]
-        [
-            WrapPanel.create [
+        WrapPanel.create [
                 WrapPanel.orientation Orientation.Horizontal
                 WrapPanel.isEnabled (not model.studyFit.job.isRunning)
                 WrapPanel.children (
@@ -97,14 +96,14 @@ let private newFitRunRows (model : TableAndElementRotationModel) (study : Study)
             ]
             |> View.withKey $"StudyFitActions_{study.name.fileStem.value}_{draft.mode.value}_{draft.calibrationUse.value}"
             :> IView
-        ]
     [ (ControlCaption "New fit run").pageHeading ]
     @ model.prefitRows
     @ [ (ControlCaption "Fit mode:").pageHeading; modeChoices ]
     @ (match draft.mode with
        | StagedFit -> [ (ControlCaption "Stage 2 holds the calibration:").pageHeading; calibration ]
        | JointFit -> [])
-    @ runs
+    // Spec 0051 `.manual/012`: the discard question under the row with Cancel.
+    @ model.withDiscardQuestion runs dispatch
 
 /// The running fit's progress and Cancel, then the last refusal (spec 0050 S11.5).
 let private fitProgressRows (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView list =

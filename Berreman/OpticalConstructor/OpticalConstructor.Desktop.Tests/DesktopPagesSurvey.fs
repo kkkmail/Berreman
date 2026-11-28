@@ -45,6 +45,13 @@ module DesktopPagesSurveyTests =
 
     let private verticalCentre (element : AutomationElement) : int = element.BoundingRectangle.Top + element.BoundingRectangle.Height / 2
 
+    /// 012: "Discard your changes?" lies directly under the row holding the draft's Cancel, never at the page's top.
+    let private assertQuestionUnderCancel (app : DesktopApp) (window : Window) : unit =
+        let cancel = app.find window ConstructorUiId.pageCancelButton
+        let question = app.find window ConstructorUiId.pageLeaveQuestionText
+        let gap = question.BoundingRectangle.Top - cancel.BoundingRectangle.Bottom
+        Assert.True(gap >= -2 && gap < 45, $"the discard question must lie under the row with Cancel: its top is {gap} px from that row's bottom")
+
     /// The control answering to `id` in any window or popup of the app, a context menu's items included.
     let private findAnywhere (app : DesktopApp) (id : ConstructorUiId) : AutomationElement =
         waitFor $"the control '{id.value}' in any of the app's windows" 15.0 (fun () ->
@@ -202,6 +209,7 @@ module DesktopPagesSurveyTests =
         waitFor "Save to be offered" 10.0 (fun () -> if (app.find kitWindow ConstructorUiId.pageSaveButton).IsEnabled then Some () else None)
         app.invoke kitWindow ConstructorUiId.pageCancelButton
         Assert.StartsWith("Discard your changes", shownText (app.find kitWindow ConstructorUiId.pageLeaveQuestionText))
+        assertQuestionUnderCancel app kitWindow
         app.invoke kitWindow ConstructorUiId.pageLeaveNoButton
         app.find kitWindow ConstructorUiId.itemLabelField |> ignore
         app.invoke kitWindow ConstructorUiId.pageCancelButton
@@ -333,6 +341,20 @@ module DesktopPagesSurveyTests =
         assertUnder "the edited table" (app.find kitWindow ConstructorUiId.pageSaveButton) (app.find kitWindow ConstructorUiId.tableElementCanvas)
         app.invoke kitWindow ConstructorUiId.pageCancelButton
         Assert.True((app.tryFind kitWindow ConstructorUiId.pageLeaveQuestionText).IsNone, "an unchanged Cancel asks nothing")
+        // 012: Setups, a setup chosen, Edit, a change, Cancel: the question lies under the setup's line, which holds Cancel;
+        // No keeps the edit, and Yes drops it.
+        app.invoke kitWindow ConstructorUiId.pageEditButton
+        app.invoke kitWindow (ConstructorUiId (automationIdOf (List.head (startingWith kitWindow "PaletteAdd_"))))
+        waitFor "Save to be offered" 10.0 (fun () -> if (app.find kitWindow ConstructorUiId.pageSaveButton).IsEnabled then Some () else None)
+        app.invoke kitWindow ConstructorUiId.pageCancelButton
+        Assert.StartsWith("Discard your changes", shownText (app.find kitWindow ConstructorUiId.pageLeaveQuestionText))
+        assertQuestionUnderCancel app kitWindow
+        assertUnder "the discard question" (app.find kitWindow ConstructorUiId.setupLineText) (app.find kitWindow ConstructorUiId.pageLeaveQuestionText)
+        app.invoke kitWindow ConstructorUiId.pageLeaveNoButton
+        app.find kitWindow ConstructorUiId.pageSaveButton |> ignore
+        app.invoke kitWindow ConstructorUiId.pageCancelButton
+        app.invoke kitWindow ConstructorUiId.pageLeaveYesButton
+        waitFor "the edit to close" 10.0 (fun () -> if (app.tryFind kitWindow ConstructorUiId.pageSaveButton).IsNone then Some () else None)
         Assert.True((before = kitContent sandbox.opticsMueller), "nothing was written")
 
     /// 006-4: the Experiments page (spec 0051 `.manual/007` 6.1–6.4).

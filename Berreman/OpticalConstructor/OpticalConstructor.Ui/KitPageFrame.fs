@@ -34,7 +34,8 @@ type TableAndElementRotationModel with
         | Some _
         | None -> []
 
-    /// "Discard your changes?" with Yes and No, while a leave waits for it (spec 0051 `.manual/007` 1.2, D11).
+    /// "Discard your changes?" with Yes and No, while a leave waits for it, brought into view as it opens: `withDiscardQuestion`
+    /// places it (spec 0051 `.manual/007` 1.2, D11, `.manual/012`).
     member model.leaveQuestionRows (dispatch : TableAndElementRotationMsg -> unit) : IView list =
         match model.leaveQuestionOpt with
         | Some leave ->
@@ -52,6 +53,9 @@ type TableAndElementRotationModel with
                     Border.borderThickness (Thickness 1.0)
                     Border.padding (Thickness(8.0, 4.0))
                     Border.margin (Thickness(0.0, 2.0, 0.0, 6.0))
+                    // A leave from the page row or Close kit asks it here, under the draft's Cancel, which may be scrolled away.
+                    Border.init (fun question ->
+                        question.AttachedToVisualTree.Add(fun _ -> Avalonia.Threading.Dispatcher.UIThread.Post(fun () -> question.BringIntoView())))
                     Border.child (
                         WrapPanel.create [
                             WrapPanel.orientation Orientation.Horizontal
@@ -72,8 +76,8 @@ type TableAndElementRotationModel with
             ]
         | None -> []
 
-    /// The page's header: its heading, then its own status and the discard question; its help is the page row's `?`
-    /// (spec 0051 `.manual/007` 1.7, `.manual/010`).
+    /// The page's header: its heading, then its own status; its help is the page row's `?`, and the discard question is
+    /// under the draft's Cancel (spec 0051 `.manual/007` 1.7, `.manual/010`, `.manual/012`).
     member model.pageHeader (dispatch : TableAndElementRotationMsg -> unit) : IView list =
         [
             TextBlock.create [
@@ -85,7 +89,11 @@ type TableAndElementRotationModel with
             :> IView
         ]
         @ model.pageStatusRows
-        @ model.leaveQuestionRows dispatch
+
+    /// `row`, the row holding a draft's Cancel, then "Discard your changes?" directly under it while a leave waits for it:
+    /// the one place every page asks, whether Cancel, the page row or Close kit asked (spec 0051 `.manual/012`).
+    member model.withDiscardQuestion (row : IView) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
+        row :: model.leaveQuestionRows dispatch
 
     /// Save (or Create), withheld until the draft changed, then Cancel, which asks first when it did: the verbs that take
     /// Edit's place on the line of what is edited, or head what is created (spec 0051 `.manual/007` 1.2, `.manual/010`).
@@ -104,14 +112,17 @@ type TableAndElementRotationModel with
             CommandControls.actionCommand ConstructorUiId.pageCancelButton (ControlCaption "Cancel") NegativeCommand (fun () -> dispatch CancelPageDraft)
         ]
 
-    /// `draftVerbs` as a row of their own, under the draft (spec 0051 `.manual/007` 1.2).
-    member model.draftActions (commit : ControlCaption) (dispatch : TableAndElementRotationMsg -> unit) : IView =
-        StackPanel.create [
-            StackPanel.orientation Orientation.Horizontal
-            StackPanel.margin (Thickness(0.0, 4.0, 0.0, 6.0))
-            StackPanel.children (model.draftVerbs commit dispatch)
-        ]
-        :> IView
+    /// `draftVerbs` as a row of their own, under the draft, the discard question under them (spec 0051 `.manual/007` 1.2,
+    /// `.manual/012`).
+    member model.draftActions (commit : ControlCaption) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
+        model.withDiscardQuestion
+            (StackPanel.create [
+                StackPanel.orientation Orientation.Horizontal
+                StackPanel.margin (Thickness(0.0, 4.0, 0.0, 6.0))
+                StackPanel.children (model.draftVerbs commit dispatch)
+             ]
+             :> IView)
+            dispatch
 
     /// A dynamic button's menu: Copy name through the window's clipboard, then Rename… of `target` where the page
     /// browses and the kit takes writes (spec 0051 `.manual/007` 1.3).

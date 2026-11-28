@@ -248,3 +248,20 @@ module LightSourceEditorTests =
                 Assert.Equal("Typed KrF", s.name.value)
                 Assert.True(abs (nmOf s.waveLength - 248.4) < 1.0e-9)
             | other -> Assert.Fail($"expected the typed source, got %A{other}"))
+
+    /// Spec 0051 `.manual/012`: a dirty editor's Cancel keeps Save and Cancel and asks directly under their row.
+    [<Fact>]
+    [<Trait("Category", "ui-smoke")>]
+    let ``a dirty editor's Cancel asks "Discard unsaved changes?" under the row with Cancel`` () =
+        HeadlessSession.run (fun () ->
+            let sources = SourceProxy.createInMemory ()
+            let window = LightSourceEditorWindow(sources, SE.NewSource (Placement.ElementValueId "src-dirty"))
+            window.Show()
+            Dispatcher.UIThread.RunJobs()
+            try
+                typeInto window ConstructorUiId.sourceNameBox.value "Unsaved source"
+                clickOn window ConstructorUiId.sourceCancelButton.value
+                Assert.True(window.IsVisible, "a dirty Cancel asks first")
+                Assert.True(UiDriver.isPresent window ConstructorUiId.sourceSaveButton.value, "Save and Cancel stay while the confirm asks")
+                UiDriver.assertQuestionUnderCancel window ConstructorUiId.sourceCancelButton.value ConstructorUiId.sourceExitConfirm.value
+            finally window.Close())

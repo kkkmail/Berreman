@@ -63,6 +63,19 @@ design is rebuilt here, not its code linked:
   beside our types (ELEV010P, now a `ControlCaption`), and `EntryFlowPanel.create` was a second public `create`
   (ELEV015, now the panel's static `createView`).
 
+- **Two desktop facts read the old layout**: 006-4 expected the next experiment under the chosen one's details, which
+  now sit beside it on its line, and 038-8 read the slots from the element list; both now read the flow and the setup's
+  line, an empty slot's `—` included.
+
 ## Results
 
-RESULTS_PLACEHOLDER
+Of the tree the operator committed as `b2b30d24`, after every fix above:
+
+- `dotnet build Berreman.slnx -c Release`: 0 errors; beside the exempt NuGet advisories only the vendored MathNet's two
+  `SYSLIB0051`, left as ruled.
+- ELEV gate (`-ExcludeRules ELEV004`): OK, 0 findings in 13 projects, on the final product code.
+- `OpticalConstructor.Tests`: 1911 of 1911.
+- `OpticalConstructor.Ui.Tests`, whole: 1043 of 1044, 1 skipped (AT-2's `Explicit` ensemble); 15 facts more than before.
+- `OpticalConstructor.Desktop.Tests`, real desktop: 28 of 29, 1 skipped (Show in Explorer, for the account reason in
+  `005`). The first run failed four facts, all fixed as above.
+- Every changed file is LF.
