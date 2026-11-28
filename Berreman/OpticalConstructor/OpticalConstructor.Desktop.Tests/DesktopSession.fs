@@ -308,12 +308,28 @@ module DesktopSession =
             elif element.Patterns.Toggle.IsSupported then element.Patterns.Toggle.Pattern.Toggle()
             else failwith $"{id.value} offers neither Invoke nor Toggle ({element.ControlType})"
 
+        /// The app's open native dialog whose title `accepts`, if any. Only the app's own windows are walked: a walk of
+        /// the whole desktop meets other processes' elements, which can vanish under it (RPC_E_SERVER_DIED_DNE), and a
+        /// dialog closing mid-walk reads as none open yet.
+        member private this.tryNativeDialog (accepts : string -> bool) : AutomationElement option =
+            try
+                this.windows
+                |> List.tryPick (fun window ->
+                    let dialogs =
+                        if window.ClassName = "#32770" then [| window :> AutomationElement |]
+                        else window.FindAllDescendants(condition (fun factory -> factory.ByClassName("#32770")))
+                    dialogs |> Array.tryFind (fun dialog -> match dialog.Name with | null -> false | name -> accepts name))
+            with
+            | :? COMException -> None
+            | :? FlaUI.Core.Exceptions.ElementNotAvailableException -> None
+
         /// The native file or folder dialog the app opened, owned by one of its windows.
         member this.nativeDialog : AutomationElement =
-            waitFor "a native file dialog" 20.0 (fun () ->
-                let pid = this.application.ProcessId
-                this.automation.GetDesktop().FindAllDescendants(condition (fun factory -> factory.ByClassName("#32770").And(factory.ByProcessId(pid))))
-                |> Array.tryHead)
+            waitFor "a native file dialog" 20.0 (fun () -> this.tryNativeDialog (fun _ -> true))
+
+        /// The app's native dialog whose title contains `title`, waited for.
+        member this.nativeDialogTitled (title : string) : AutomationElement =
+            waitFor $"the native dialog '{title}'" 20.0 (fun () -> this.tryNativeDialog (fun name -> name.Contains title))
 
         /// Types `path` into the native dialog's name box and presses its default button; answers the dialog's title.
         member this.answerNativeDialog (path : string) : string =

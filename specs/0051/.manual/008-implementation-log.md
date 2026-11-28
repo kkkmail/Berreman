@@ -415,3 +415,19 @@ Of the working tree after the ELEV gate's fixes; `009` has the same table with t
 - `BerremanTests.MuellerReconstructionTests`: 25 of 25; the whole solver suite was not run, as no solver project changed.
 - `OpticalConstructor.Desktop.Tests`, real desktop: 28 of 29, 1 skipped (Show in Explorer, for the account reason in `005` and `009`).
 - Every changed file is LF. Nothing is committed by the agent: the operator commits.
+
+## The whole test suite, after the operator's commit
+
+The operator asked for every suite, whole, on `7d9a49f3`, with what broke fixed and MathNet's warnings left alone:
+
+- `dotnet build Berreman.slnx -c Release`: succeeded, 0 errors. Beside the exempt NuGet advisories it shows the vendored
+  MathNet's two `SYSLIB0051` (`MathNetNumerics/Numerics/Exceptions.cs`), which predate this spec; left as ruled.
+- `BerremanTests`, whole: 218 of 226, 8 skipped, in 40 min. The skips are `SolverTests`' own (five `Skip` facts and three
+  `Assert.Skip` rows), unchanged since spec 0048.
+- `OpticalConstructor.Tests`: 1911 of 1911.
+- `OpticalConstructor.Ui.Tests`, whole: 1028 of 1029, 1 skipped (AT-2's `Explicit` ensemble).
+- `OpticalConstructor.Desktop.Tests`: 27 of 29 on the first run. "survey: Send kit saves a zip…" failed in the driver
+  with `RPC_E_SERVER_DIED_DNE`: `nativeDialog` walked every process's UIA tree on each poll, and another process's
+  element vanished under the walk. It now walks only the app's own windows (`tryNativeDialog`), a dialog closing
+  mid-walk reads as none open yet, and the fact waits for its unpack question by title (`nativeDialogTitled`). The
+  product is unchanged. The re-run: 28 of 29, 1 skipped (Show in Explorer, for the account reason).

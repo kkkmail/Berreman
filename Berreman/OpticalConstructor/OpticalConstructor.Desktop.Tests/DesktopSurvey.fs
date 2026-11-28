@@ -313,10 +313,7 @@ module DesktopSurveyTests =
         app.invoke start ConstructorUiId.openKitZipButton
         Assert.EndsWith("Exports", trimmed app.nativeDialogFolder)
         app.typeIntoNativeDialog zip
-        waitFor "the unpack question" 15.0 (fun () ->
-            match app.nativeDialog.Name with
-            | name when name.Contains "Choose an empty folder to unpack the kit into" -> Some ()
-            | _ -> None)
+        app.nativeDialogTitled "Choose an empty folder to unpack the kit into" |> ignore
         app.cancelNativeDialog ()
 
     /// 002 "photo never displayed" (spec 0051 `.manual/003` 5.5). Headless drawing stubs every bitmap, so only the real
