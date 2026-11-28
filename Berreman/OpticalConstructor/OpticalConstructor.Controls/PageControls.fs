@@ -97,12 +97,6 @@ type GridTable =
                 | SpanningGridRow _ -> None)
         ControlCaption ((line this.header :: rows |> String.concat "\n") + "\n")
 
-/// What a page or a window is for, what it needs and what to do next (spec 0051 `.manual/007` 1.6).
-type PageHelp =
-    {
-        paragraphs : ControlCaption list
-    }
-
 /// The builders every page shares: dynamic buttons with their menu, copyable text, grid tables and the help panel (spec
 /// 0051 `.manual/007` Phase 1).
 module PageControls =
@@ -250,24 +244,4 @@ module PageControls =
             ]
         ]
         |> Avalonia.FuncUI.DSL.View.withKey table.id.value
-        :> IView
-
-    /// The `?` Help panel: what the page is for, what it needs and what to do next, collapsed until opened; an
-    /// `Expander`, so UI Automation expands it through its ExpandCollapse pattern (spec 0051 `.manual/007` 1.6).
-    let pageHelpView (id : ConstructorUiId) (help : PageHelp) : IView =
-        Expander.create [
-            id.automationAttribute<Expander> ()
-            AttrBuilder<Expander>.CreateProperty<string>(AutomationProperties.NameProperty, "Help", ValueNone)
-            Expander.header "? Help — what this page does"
-            Expander.horizontalAlignment HorizontalAlignment.Stretch
-            Expander.margin (Thickness(0.0, 0.0, 0.0, 6.0))
-            Expander.content (
-                StackPanel.create [
-                    StackPanel.orientation Orientation.Vertical
-                    StackPanel.children (
-                        help.paragraphs
-                        |> List.map (fun paragraph -> copyableLine paragraph [ SelectableTextBlock.margin (Thickness(0.0, 0.0, 0.0, 4.0)) ]))
-                ])
-        ]
-        |> Avalonia.FuncUI.DSL.View.withKey id.value
         :> IView

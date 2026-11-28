@@ -382,6 +382,20 @@ module SetupSaveLoadTests =
                         for id in [ ConstructorUiId.pageEditButton; ConstructorUiId.copySetupButton ] do
                             Assert.True(abs (middleOf (findSetupControl id window) - middleOf line) < 12.0, $"{id.value} must sit on the setup's line")
                         Assert.True(topOf (findSetupControl ConstructorUiId.tableElementCanvas window) >= topOf line + line.Bounds.Height, "the table lies under the line")
+                        // Spec 0051 `.manual/010`: in Edit, Save and Cancel take Edit's place on the line, Copy… waits for the
+                        // edit to end, and nothing waits under the table.
+                        clickSetupControl ConstructorUiId.pageEditButton window
+                        let editedLine = findSetupControl ConstructorUiId.setupLineText window
+                        for id in [ ConstructorUiId.pageSaveButton; ConstructorUiId.pageCancelButton; ConstructorUiId.copySetupButton ] do
+                            Assert.True(abs (middleOf (findSetupControl id window) - middleOf editedLine) < 12.0, $"{id.value} must sit on the setup's line in Edit")
+                        UiDriver.ById.assertAbsent window ConstructorUiId.pageEditButton
+                        Assert.False((findSetupControl ConstructorUiId.copySetupButton window).IsEnabled, "Copy… waits for the edit to end")
+                        Assert.Single(UiDriver.ById.controlsWithId window ConstructorUiId.pageSaveButton) |> ignore
+                        Assert.True(
+                            topOf (findSetupControl ConstructorUiId.tableElementCanvas window) > middleOf (findSetupControl ConstructorUiId.pageSaveButton window),
+                            "Save lies above the table, never under it")
+                        clickSetupControl ConstructorUiId.pageCancelButton window
+                        Assert.Equal(BrowsingPage, (current ()).pageMode)
                     finally
                         window.Close()
             finally

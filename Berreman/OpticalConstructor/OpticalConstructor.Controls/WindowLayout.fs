@@ -72,6 +72,100 @@ module MinWidthPanel =
     let child<'t when 't :> MinWidthPanel> (content : IView) : IAttr<'t> =
         AttrBuilder<'t>.CreateContentSingle(Decorator.ChildProperty, Some content)
 
+/// What an `EntryFlowPanel` child is: an entry, the chosen entry, or the chosen entry's detail (spec 0051 `.manual/010`).
+type EntryFlowRole =
+    | FlowedEntry
+    | ChosenFlowedEntry
+    | FlowedDetail
+
+/// Spec 0051 `.manual/010`: a page's entries as many to a line as fit, as a `WrapPanel` lays them; the chosen entry's
+/// detail opens at the panel's full width under the line that holds the chosen entry, pushing the lines after it down.
+/// A detail with no chosen entry goes after the last line.
+type EntryFlowPanel() =
+    inherit Panel()
+
+    static let roleProperty : AttachedProperty<EntryFlowRole> =
+        AvaloniaProperty.RegisterAttached<EntryFlowPanel, Control, EntryFlowRole>("Role", FlowedEntry)
+
+    // A chosen entry's change moves the detail, so a role's change lays the panel out again.
+    static do
+        roleProperty.Changed
+        |> Observable.subscribe (fun (change : AvaloniaPropertyChangedEventArgs<EntryFlowRole>) ->
+            match change.Sender with
+            | :? Control as child ->
+                match child.Parent with
+                | :? EntryFlowPanel as panel -> panel.InvalidateMeasure()
+                | _ -> ()
+            | _ -> ())
+        |> ignore
+
+    static member RoleProperty : AttachedProperty<EntryFlowRole> = roleProperty
+
+    /// The FuncUI view of the panel over `attrs`.
+    static member createView (attrs : IAttr<EntryFlowPanel> list) : IView<EntryFlowPanel> = ViewBuilder.Create<EntryFlowPanel> attrs
+
+    /// Each child's place at `width`, and the size they take together, from the children's desired sizes.
+    member private this.placements (width : float) : (Control * Rect) list * Size =
+        let roleOf (child : Control) : EntryFlowRole = child.GetValue roleProperty
+        let children = this.Children |> Seq.filter (fun child -> child.IsVisible) |> List.ofSeq
+        let placed = ResizeArray<Control * Rect>()
+        let line = ResizeArray<Control>()
+        let top = ref 0.0
+        let widest = ref 0.0
+        let detailLeft = ref (children |> List.tryFind (fun child -> roleOf child = FlowedDetail))
+        let placeDetail () : unit =
+            match detailLeft.Value with
+            | Some detail ->
+                let across = if Double.IsInfinity width then max widest.Value detail.DesiredSize.Width else width
+                placed.Add((detail, Rect(0.0, top.Value, across, detail.DesiredSize.Height)))
+                widest.Value <- max widest.Value detail.DesiredSize.Width
+                top.Value <- top.Value + detail.DesiredSize.Height
+                detailLeft.Value <- None
+            | None -> ()
+        let closeLine () : unit =
+            if line.Count > 0 then
+                let height = line |> Seq.map (fun entry -> entry.DesiredSize.Height) |> Seq.max
+                let right =
+                    line
+                    |> Seq.fold
+                        (fun (x : float) (entry : Control) ->
+                            placed.Add((entry, Rect(x, top.Value, entry.DesiredSize.Width, height)))
+                            x + entry.DesiredSize.Width)
+                        0.0
+                widest.Value <- max widest.Value right
+                top.Value <- top.Value + height
+                let holdsChosen = line |> Seq.exists (fun entry -> roleOf entry = ChosenFlowedEntry)
+                line.Clear()
+                if holdsChosen then placeDetail ()
+        let lineWidth = ref 0.0
+        for entry in children |> List.filter (fun child -> roleOf child <> FlowedDetail) do
+            if line.Count > 0 && lineWidth.Value + entry.DesiredSize.Width > width then
+                closeLine ()
+                lineWidth.Value <- 0.0
+            line.Add entry
+            lineWidth.Value <- lineWidth.Value + entry.DesiredSize.Width
+        closeLine ()
+        placeDetail ()
+        List.ofSeq placed, Size(widest.Value, top.Value)
+
+    override this.MeasureOverride(available : Size) : Size =
+        for child in this.Children do
+            child.Measure(Size(available.Width, Double.PositiveInfinity))
+        let _, size = this.placements available.Width
+        Size((if Double.IsInfinity available.Width then size.Width else min size.Width available.Width), size.Height)
+
+    override this.ArrangeOverride(final : Size) : Size =
+        let placed, _ = this.placements final.Width
+        for child, place in placed do
+            child.Arrange place
+        final
+
+/// A child's role in its `EntryFlowPanel`, as the FuncUI attribute that sets it.
+type EntryFlowRole with
+
+    member this.entryFlowAttribute<'t when 't :> Control> () : IAttr<'t> =
+        AttrBuilder<'t>.CreateProperty<EntryFlowRole>(EntryFlowPanel.RoleProperty, this, ValueNone)
+
 /// Spec 0046: every window fits the screen it opens on. A window asks for a size (its design size); when
 /// that is larger than the screen's working area (a laptop at 125–175 % scaling has as little as ~600 px of
 /// height) it is shrunk to fit and moved inside the area, so no part of it — the bottom of its scrolling

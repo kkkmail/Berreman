@@ -212,6 +212,8 @@
         <Compile Include="ScrollExtentTests.fs" />
         <Compile Include="AutomationContractTests.fs" />
         <Compile Include="OptionsAndGuideTests.fs" />
+        <Compile Include="HelpTests.fs" />
+        <Compile Include="EntryFlowTests.fs" />
         <!-- The inverse constructor keeps experiments and measured-data attachments in the kit (spec 0050 S4.3). -->
         <Compile Include="InverseConstructorTests.fs" />
         <Compile Include="SetupSaveLoadTests.fs" />

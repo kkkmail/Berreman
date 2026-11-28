@@ -23,6 +23,7 @@
         <Compile Include="CommandHelpTexts.fs" />
         <Compile Include="CommandControls.fs" />
         <Compile Include="PageControls.fs" />
+        <Compile Include="HelpText.fs" />
         <!-- Spec 0046: the min-width layout panel (content scrolls, never clips) and the fit-to-screen rule. -->
         <Compile Include="WindowLayout.fs" />
         <Compile Include="RotationControls.fs" />
@@ -80,8 +81,15 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Content Include="help\*.md">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="Avalonia" />
         <PackageReference Include="Avalonia.FuncUI" />
+        <PackageReference Include="Markdig" />
         <!-- Spec 0033 (017): the interactive chart-window host (moved here with ChartWindow.fs) — the
              same version both hosts already used, so one ScottPlot resolves solution-wide. -->
         <PackageReference Include="ScottPlot.Avalonia" />

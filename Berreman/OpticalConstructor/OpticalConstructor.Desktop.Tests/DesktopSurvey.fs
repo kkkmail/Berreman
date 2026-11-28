@@ -95,14 +95,14 @@ module DesktopSurveyTests =
         let chosen = toggles |> Array.filter (fun toggle -> toggle.Patterns.Toggle.Pattern.ToggleState.Value = ToggleState.On)
         Assert.Equal(1, chosen.Length)
         Assert.Contains(chosen.[0].Name, setupNames)
-        // 038-8: the chosen setup's element list names each slot by its role and the kit's item ("Source: Laser").
+        // 038-8: the chosen setup's line names each slot by its role and the kit's item ("Source: Laser"); no element list
+        // repeats it (spec 0051 `.manual/010`).
         let labels = Directory.GetFiles(sandbox.opticsMueller, "*.item-json") |> Array.map Path.GetFileNameWithoutExtension
-        let listed =
-            (app.find kitWindow ConstructorUiId.tableElementList).FindAllDescendants(condition (fun factory -> factory.ByControlType(ControlType.ListItem)))
-            |> Array.map (fun (item : AutomationElement) -> item.Name)
-        Assert.NotEmpty(listed)
-        for name in listed do
-            Assert.Contains(labels, fun label -> name.EndsWith $": {label}")
+        let slots = (shownText (app.find kitWindow ConstructorUiId.setupLineText)).Split(" · ")
+        Assert.NotEmpty(slots)
+        for slot in slots do
+            Assert.True(slot.EndsWith ": —" || (labels |> Array.exists (fun label -> slot.Contains $": {label}")), $"'{slot}' must name a kit item, or — when empty")
+        Assert.True((app.tryFind kitWindow (ConstructorUiId "TableElementList")).IsNone, "no list repeats the table's elements")
         // 038-3: a chosen experiment's details name its own setup.
         let e1 = storedExperiment sandbox.opticsMueller 1
         app.invoke kitWindow ConstructorUiId.flowExperimentsStep

@@ -239,6 +239,8 @@ type KitWindowShell =
         chooseItemModel : ItemModelChooserRequest -> unit
         /// Opens the step-by-step guides (spec 0051 `.manual/007` 9.2).
         openGuide : unit -> unit
+        /// Opens a topic's help in a window of its own beside the kit window (spec 0051 `.manual/010`).
+        openHelp : HelpTopic -> unit
     }
 
     /// The test scenes' shell: it starts no Explorer, closes no window, picks no zip or kit and runs no job; its
@@ -262,6 +264,7 @@ type KitWindowShell =
             clipboard = ClipboardProxy.inert
             chooseItemModel = ignore
             openGuide = ignore
+            openHelp = ignore
         }
 
 /// Spec 0038 Part L (037): which constructor flow this workbench hosts. The FORWARD constructor is
@@ -397,6 +400,19 @@ type ConstructorFlowStep =
         | FitFlowStep -> ControlCaption "Fit"
         | ResultsFlowStep -> ControlCaption "Results"
         | KitFlowStep -> ControlCaption "Kit"
+
+    /// The page's help, which its `?` and F1 open (spec 0051 `.manual/010`).
+    member this.helpTopic : HelpTopic =
+        match this with
+        | ItemsFlowStep -> ItemsHelpTopic
+        | SetupsFlowStep -> SetupsHelpTopic
+        | ExperimentsFlowStep -> ExperimentsHelpTopic
+        | DataFlowStep -> DataHelpTopic
+        | UnknownsFlowStep -> UnknownsHelpTopic
+        | PlanFlowStep -> PlanHelpTopic
+        | FitFlowStep -> FitHelpTopic
+        | ResultsFlowStep -> ResultsHelpTopic
+        | KitFlowStep -> KitHelpTopic
 
     /// The id of the page's button in the row (spec 0050 S7.2, S11.5, S14.2).
     member this.flowUiId : ConstructorUiId =
@@ -7272,44 +7288,6 @@ type TableAndElementRotationModel with
 let internal availableWorkbenchButton (availability : ControlAvailability) (id : ConstructorUiId) (label : ControlCaption) (onClick : CommandButton -> unit) : IView =
     CommandControls.commandButtonOn id label NeutralCommand availability onClick [ Button.margin (Thickness(0.0, 0.0, 8.0, 4.0)) ]
 
-/// The table's elements as a list, one item per element named as its slot, selecting without the canvas: automation's
-/// semantic path to the table (spec 0051 `.manual/003` 1.2, 3.6).
-let tableElementList (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView =
-    let selectedIndex =
-        match model.selection with
-        | ElementSelected index -> index.value
-        | TableSelected
-        | NothingSelected -> -1
-    let items : IView list =
-        model.indexedElements
-        |> List.map (fun (_, element) ->
-            let id = ConstructorUiId.tableElementListItem element.id.uiKey
-            let label = model.tableLabelOf element.id
-            ListBoxItem.create [
-                id.automationAttribute<ListBoxItem> ()
-                AttrBuilder<ListBoxItem>.CreateProperty<string>(AutomationProperties.NameProperty, label.value, ValueNone)
-                ListBoxItem.content label.value
-            ]
-            |> Avalonia.FuncUI.DSL.View.withKey id.value
-            :> IView)
-    ListBox.create [
-        ConstructorUiId.tableElementList.automationAttribute<ListBox> ()
-        AttrBuilder<ListBox>.CreateProperty<string>(AutomationProperties.NameProperty, "Table elements", ValueNone)
-        // A tab stop itself, so the keyboard reaches the list and the arrows walk its items.
-        ListBox.focusable true
-        ListBox.maxHeight 160.0
-        ListBox.margin (Thickness(0.0, 0.0, 0.0, 6.0))
-        ListBox.viewItems items
-        ListBox.selectedIndex selectedIndex
-        ListBox.onSelectedIndexChanged (
-            (fun index ->
-                match model.indexedElements |> List.tryItem index with
-                | Some (_, element) when index <> selectedIndex -> dispatch (SelectTableElement element.id)
-                | Some _
-                | None -> ()),
-            SubPatchOptions.Always)
-    ] :> IView
-
 // ---------------------------------------------------------------------------
 // Experiments are kept in the kit (spec 0050 S4.3); their data files are the Data step's, `DataStepView` (S9.3).
 // The kit status is shown by the kit bar alone, whichever bay is open (spec 0050 S5.3, `KitWindowView`).
@@ -7595,72 +7573,6 @@ let private elementMenuOverlay (model : TableAndElementRotationModel) (dispatch 
 /// The radius of an element's hover target on the table, in pixels.
 let private elementHoverRadiusPx : CanvasLength = CanvasLength 22.0
 
-/// Spec 0046: where a mouse-wheel notch over the Main table goes — the table's own gesture (zoom, or with a
-/// modifier rotate / zoom an element), or the scrolling page around it.
-type WheelTarget =
-    | WheelToTable
-    | WheelToPage
-
-/// A vertical distance on the scrolling Main page, in device-independent pixels.
-type PagePixels =
-    | PagePixels of float
-
-    member this.value = let (PagePixels p) = this in p
-
-/// The page's vertical scroll situation as seen from the table: the table's top / bottom edge relative to
-/// the viewport's top, the viewport's height, and the page's scroll offset and its largest value.
-type PageScroll =
-    {
-        tableTop : PagePixels
-        tableBottom : PagePixels
-        viewportHeight : PagePixels
-        offset : PagePixels
-        maxOffset : PagePixels
-    }
-
-/// Spec 0046: a PLAIN wheel over the table scrolls the page while the table is not fully in view and the
-/// page can still scroll that way (wheel down = page down), so scrolling down always brings the whole table
-/// into view; once it is in view (or the page cannot scroll further) the wheel zooms the table as before.
-/// A wheel with any modifier is always the table's (rotate / zoom an element). No page — the table's.
-let wheelTarget (mods : Set<WheelModifier>) (page : PageScroll option) (notches : WheelNotches) : WheelTarget =
-    match page with
-    | None -> WheelToTable
-    | Some _ when not (Set.isEmpty mods) -> WheelToTable
-    | Some p ->
-        let tableInView = p.tableTop.value >= -0.5 && p.tableBottom.value <= p.viewportHeight.value + 0.5
-        let canScroll = if notches.value < 0 then p.offset.value < p.maxOffset.value - 0.5 else p.offset.value > 0.5
-        if (not tableInView) && canScroll then WheelToPage else WheelToTable
-
-/// The live `PageScroll` for a wheel event raised inside the Main table (IO edge: reads the realized
-/// page ScrollViewer and the table canvas's position in it); `None` outside a page viewer.
-let private pageScrollOf (source : obj) : PageScroll option =
-    match source with
-    | :? Visual as v ->
-        let viewerOpt =
-            Avalonia.VisualTree.VisualExtensions.GetVisualAncestors v
-            |> Seq.tryPick (function
-                | :? ScrollViewer as s when ConstructorUiId.tableElementScrollViewer.isCarriedBy s -> Some s
-                | _ -> None)
-        match viewerOpt with
-        | Some viewer ->
-            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants viewer
-            |> Seq.tryPick (function
-                | :? Canvas as c when ConstructorUiId.tableElementCanvas.isCarriedBy c -> Some c
-                | _ -> None)
-            |> Option.bind (fun canvas ->
-                canvas.TranslatePoint(Point(0.0, 0.0), viewer)
-                |> Option.ofNullable
-                |> Option.map (fun top ->
-                    {
-                        tableTop = PagePixels top.Y
-                        tableBottom = PagePixels (top.Y + canvas.Bounds.Height)
-                        viewportHeight = PagePixels viewer.Viewport.Height
-                        offset = PagePixels viewer.Offset.Y
-                        maxOffset = PagePixels (max 0.0 (viewer.Extent.Height - viewer.Viewport.Height))
-                    }))
-        | None -> None
-    | _ -> None
-
 type TableAndElementRotationModel with
 
     /// Spec 0046: one invisible (transparent, hit-testable) disc over each element's drawn centre carrying the
@@ -7707,10 +7619,25 @@ type TableEditability =
     | EditableTable
     | ReadOnlyTable
 
+/// Where a mouse-wheel notch over a setup's table goes: the table's gesture with its modifiers, or the page around it.
+type WheelTarget =
+    | WheelToTable of Set<WheelModifier>
+    | WheelToPage
+
+/// A plain wheel over a setup's table always scrolls the page, and Ctrl with it zooms the table; in an editable table
+/// the other modifiers turn or zoom the selected element (`wheelAction`), and a read-only one, which only zooms, leaves
+/// every other wheel to the page (spec 0046; 0051 `.manual/010`).
+let wheelTarget (editability : TableEditability) (mods : Set<WheelModifier>) : WheelTarget =
+    match editability, Set.toList mods with
+    | _, [] -> WheelToPage
+    | ReadOnlyTable, [ ModCtrl ] -> WheelToTable mods
+    | ReadOnlyTable, _ -> WheelToPage
+    | EditableTable, _ -> WheelToTable mods
+
 /// A setup's table. Editable: the ribbon of the table's own tabs (Add, Rotate, Move, Render, Details), the slot chips,
-/// then the canvas with every gesture and the right-click element menu. Read-only: the readout and the element list,
-/// then the canvas, which selects, pans and zooms only, and the selected element's details (spec 0046; 0050 S8.4; 0051
-/// `.manual/007` 2.3, 5.1, 5.3).
+/// then the canvas with every gesture and the right-click element menu. Read-only: the readout, then the canvas, which
+/// selects, pans and zooms only, and the selected element's details. The canvas selects its elements itself, so no list
+/// repeats them (spec 0046; 0050 S8.4; 0051 `.manual/007` 2.3, 5.1, 5.3, `.manual/010`).
 let setupTableView (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) (editability : TableEditability) : IView =
     let toScreen (e : PointerEventArgs) : ScreenPoint = SceneInput.canvasPoint ConstructorUiId.tableElementCanvas e
     let canvas : IView =
@@ -7735,19 +7662,12 @@ let setupTableView (model : TableAndElementRotationModel) (dispatch : TableAndEl
                                     | MouseButton.Right, EditableTable -> dispatch (OpenElementMenuAt (toScreen e))
                                     | MouseButton.Right, ReadOnlyTable -> ()
                                     | _ -> dispatch (PointerUp (toScreen e)))
-                                // Spec 0046: a plain wheel scrolls the page until the table is fully in view, then it is the
-                                // table's gesture; read-only, the wheel only zooms the view, never turns or zooms an element.
                                 Border.onPointerWheelChanged (fun e ->
-                                    let mods =
-                                        match editability with
-                                        | EditableTable -> wheelModifiers e.KeyModifiers
-                                        | ReadOnlyTable -> Set.empty
-                                    let notches = WheelNotches (if e.Delta.Y >= 0.0 then 1 else -1)
-                                    match wheelTarget mods (pageScrollOf e.Source) notches with
+                                    match wheelTarget editability (wheelModifiers e.KeyModifiers) with
                                     | WheelToPage -> ()
-                                    | WheelToTable ->
+                                    | WheelToTable mods ->
                                         e.Handled <- true
-                                        dispatch (Wheel (mods, notches)))
+                                        dispatch (Wheel (mods, WheelNotches (if e.Delta.Y >= 0.0 then 1 else -1))))
                                 Border.child model.mainTableCanvas
                             ]
                             :> IView
@@ -7766,10 +7686,9 @@ let setupTableView (model : TableAndElementRotationModel) (dispatch : TableAndEl
             [
                 mainControlBar (mainBays model dispatch) model dispatch
                 SlotBarView.slotBarView model.slotBarState (slotBarHandlers model dispatch)
-                tableElementList model dispatch
                 canvas
             ]
-        | ReadOnlyTable -> [ readout; tableElementList model dispatch; canvas; model.detailsState.view ]
+        | ReadOnlyTable -> [ readout; canvas; model.detailsState.view ]
     StackPanel.create [
         StackPanel.orientation Orientation.Vertical
         StackPanel.spacing 4.0

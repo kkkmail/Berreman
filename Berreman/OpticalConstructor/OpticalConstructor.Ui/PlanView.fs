@@ -392,10 +392,12 @@ let planView (model : TableAndElementRotationModel) (dispatch : TableAndElementR
         | None -> []
         | Some study -> chosenStudyRows model study dispatch
     ScrollViewer.create [
-        // Spec 0050 S11.5: reserve scrollbar space so a row brought to the viewport edge remains clickable.
+        // Spec 0050 S11.5: reserve scrollbar space so a row brought to the viewport edge remains clickable. Visible, not
+        // Auto: content just taller than its view showed and hid Auto's bar in turn, leaving its bottom out of reach (spec
+        // 0051 `.manual/010`).
         AttrBuilder<ScrollViewer>.CreateProperty<bool>(ScrollViewer.AllowAutoHideProperty, false, ValueNone)
         ScrollViewer.horizontalScrollBarVisibility ScrollBarVisibility.Auto
-        ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
+        ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Visible
         // Spec 0051 `.manual/003` 4.3: laid out at the window's width, so no page is wider than its window.
         ScrollViewer.content (
             MinWidthPanel.create [

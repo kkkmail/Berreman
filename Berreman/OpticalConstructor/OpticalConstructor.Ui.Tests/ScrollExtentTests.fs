@@ -210,7 +210,7 @@ module internal MaterialSourcesWindowFixture =
 /// control the window shows can be scrolled so that BOTH its top-left and its bottom-right corner are on
 /// screen — nothing is ever clipped out of reach. Plus the two rules that make the law hold on a real
 /// screen: a window never opens larger than its screen's working area (`WindowFit`), and a plain wheel over
-/// the Main table scrolls the page until the table is fully in view (`wheelTarget`).
+/// a setup's table scrolls the page, Ctrl with it zooming the table (`wheelTarget`, spec 0051 `.manual/010`).
 module ScrollExtentTests =
 
     /// The small-screen client sizes the law is checked at.
@@ -270,7 +270,16 @@ module ScrollExtentTests =
                     Dispatcher.UIThread.RunJobs()
                 match onScreen window c p with
                 | true -> None
-                | false -> Some $"%s{corner} of %s{labelOf c} %A{c.Bounds}"))
+                | false ->
+                    // The scrollers it lies in, so a failure says which one cannot bring it on screen.
+                    let scrollers =
+                        c.GetVisualAncestors()
+                        |> Seq.choose (function
+                            | :? ScrollViewer as viewer ->
+                                Some $"viewport %.0f{viewer.Viewport.Width}×%.0f{viewer.Viewport.Height} extent %.0f{viewer.Extent.Width}×%.0f{viewer.Extent.Height} offset %.0f{viewer.Offset.X},%.0f{viewer.Offset.Y}"
+                            | _ -> None)
+                        |> String.concat " < "
+                    Some $"%s{corner} of %s{labelOf c} %A{c.Bounds} in %s{scrollers}"))
 
     /// Assert the law for a freshly built window at every small-screen size, and the automation contract on it
     /// (spec 0051 `.manual/003` 1.4: every window this file builds is the contract's catalogue too).
@@ -1085,7 +1094,13 @@ module ScrollExtentTests =
                 saveDelay = fun _ -> Ok ()
                 applyDelay = ignore
             }
-        assertReachable "Options" (fun () -> OptionsWindow proxy)
+        assertReachable "Options" (fun () -> OptionsWindow(proxy, HelpWindows(HelpProxy.create ())))
+
+    /// Spec 0051 `.manual/010`: every topic's help window, over the help files the build copies beside the tests.
+    [<Fact>]
+    let ``every help window leaves everything reachable`` () : unit =
+        for topic in HelpTopic.all do
+            assertReachable $"Help{topic.fileName}" (fun () -> HelpWindow((HelpProxy.create ()).documentOf topic))
 
     [<Fact>]
     let ``the Guide window leaves everything reachable`` () : unit =
@@ -1145,24 +1160,21 @@ module ScrollExtentTests =
 
     // ------------------------------ the wheel over the Main table ------------------------------
 
+    /// Spec 0051 `.manual/010`: "Remove mouse wheel as a table zoom and keep only CTRL+ WHEEL as table zoom."
     [<Fact>]
-    let ``wheelTarget: the page scrolls first until the table is in view; a modifier is always the table's`` () =
-        let page (top : float) (offset : float) : PageScroll option =
-            Some { tableTop = PagePixels top; tableBottom = PagePixels (top + 560.0); viewportHeight = PagePixels 600.0; offset = PagePixels offset; maxOffset = PagePixels 400.0 }
-        Assert.Equal(WheelToPage, wheelTarget Set.empty (page 458.0 0.0) (WheelNotches -1))          // table cut off, page can go down
-        Assert.Equal(WheelToTable, wheelTarget Set.empty (page 20.0 400.0) (WheelNotches -1))        // table fully in view
-        Assert.Equal(WheelToTable, wheelTarget Set.empty (page 458.0 0.0) (WheelNotches 1))          // cut off, but the page is at its top
-        Assert.Equal(WheelToPage, wheelTarget Set.empty (page -200.0 300.0) (WheelNotches 1))        // cut off at the top, page can go up
-        Assert.Equal(WheelToTable, wheelTarget (Set.ofList [ ModCtrl ]) (page 458.0 0.0) (WheelNotches -1))
-        Assert.Equal(WheelToTable, wheelTarget (Set.ofList [ ModShift ]) (page 458.0 0.0) (WheelNotches -1))
-        Assert.Equal(WheelToTable, wheelTarget Set.empty None (WheelNotches -1))
-        // A table taller than the viewport is never fully in view: the page scrolls to its end, then the table zooms.
-        let tall = Some { tableTop = PagePixels -40.0; tableBottom = PagePixels 520.0; viewportHeight = PagePixels 480.0; offset = PagePixels 600.0; maxOffset = PagePixels 600.0 }
-        Assert.Equal(WheelToTable, wheelTarget Set.empty tall (WheelNotches -1))
+    let ``wheelTarget: a plain wheel is the page's; Ctrl zooms the table; the other modifiers act only on an editable table`` () =
+        let mods (held : WheelModifier list) : Set<WheelModifier> = Set.ofList held
+        for editability in [ EditableTable; ReadOnlyTable ] do
+            Assert.Equal(WheelToPage, wheelTarget editability Set.empty)
+            Assert.Equal(WheelToTable (mods [ ModCtrl ]), wheelTarget editability (mods [ ModCtrl ]))
+            Assert.Equal(ZoomTable, wheelAction (mods [ ModCtrl ]))
+        for held in [ [ ModShift ]; [ ModAlt ]; [ ModCtrl; ModShift ]; [ ModCtrl; ModAlt ]; [ ModCtrl; ModShift; ModAlt ] ] do
+            Assert.Equal(WheelToTable (mods held), wheelTarget EditableTable (mods held))
+            Assert.Equal(WheelToPage, wheelTarget ReadOnlyTable (mods held))
 
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
-    let ``wheeling down over the table scrolls the page until the whole table is visible, then zooms it`` () =
+    let ``a plain wheel over the table scrolls the page and never zooms it; Ctrl with the wheel zooms it and scrolls nothing`` () =
         HeadlessSession.run (fun () ->
             let model0 = editingSetup ()
             let mutable latest = model0
@@ -1175,38 +1187,36 @@ module ScrollExtentTests =
             try
                 let viewer = window.GetVisualDescendants() |> Seq.pick (function :? ScrollViewer as s when UiDriver.hasId ConstructorUiId.tableElementScrollViewer.value s -> Some s | _ -> None)
                 let canvas = window.GetVisualDescendants() |> Seq.pick (function :? Canvas as c when UiDriver.hasId ConstructorUiId.tableElementCanvas.value c -> Some c | _ -> None)
-                let tableBottomInWindow () : float =
-                    match canvas.TranslatePoint(Point(0.0, canvas.Bounds.Height), window) |> Option.ofNullable with
-                    | Some p -> p.Y
-                    | None -> infinity
-                Assert.True(tableBottomInWindow () > window.ClientSize.Height + 1.0, "precondition: the Setups page pushes the table's bottom off the window")
+                // The middle of the table's part the page shows.
+                let overTable () : Point =
+                    match canvas.TranslatePoint(Point(canvas.Bounds.Width / 2.0, 0.0), window) |> Option.ofNullable,
+                          viewer.TranslatePoint(Point(0.0, 0.0), window) |> Option.ofNullable with
+                    | Some top, Some page ->
+                        let shownTop = max top.Y page.Y
+                        let shownBottom = min (top.Y + canvas.Bounds.Height) (page.Y + viewer.Viewport.Height)
+                        Point(top.X, (shownTop + shownBottom) / 2.0)
+                    | _ -> failwith "the table and the page must be in the window"
+                Assert.True(viewer.Extent.Height > viewer.Viewport.Height + 1.0, "precondition: the Setups page in Edit scrolls")
                 let zoom0 = latest.view.zoom.value
-                // Wheel over the visible strip of the table, near the window's bottom edge, until it stops scrolling.
+                // Down to the page's end with the pointer over the table: every notch scrolls, none zooms.
                 let mutable notches = 0
-                while tableBottomInWindow () > window.ClientSize.Height + 1.0 && notches < 200 do
-                    window.MouseWheel(Point(tableAndElementRotationCanvasWidth / 2.0, window.ClientSize.Height - 10.0), Vector(0.0, -1.0), RawInputModifiers.None)
+                while viewer.Offset.Y < viewer.Extent.Height - viewer.Viewport.Height - 0.5 && notches < 200 do
+                    let before = viewer.Offset.Y
+                    window.MouseWheel(overTable (), Vector(0.0, -1.0), RawInputModifiers.None)
                     Dispatcher.UIThread.RunJobs()
+                    Assert.True(viewer.Offset.Y > before, $"a plain notch over the table must scroll the page (offset %g{viewer.Offset.Y})")
                     notches <- notches + 1
-                Assert.True(tableBottomInWindow () <= window.ClientSize.Height + 1.0, $"the wheel never brought the table's bottom into view (offset %g{viewer.Offset.Y} of %g{viewer.Extent.Height - viewer.Viewport.Height})")
-                Assert.Equal(zoom0, latest.view.zoom.value)                                      // the table did not zoom meanwhile
-                // Spec 0046: once the table's bottom is in view, a notch over the table scrolls the page on only while
-                // its top is cut off and the page can still scroll, then zooms it (the Edit's Save row lies below it).
-                let tableTopInWindow () : float =
-                    match canvas.TranslatePoint(Point(0.0, 0.0), window) |> Option.ofNullable with
-                    | Some p -> p.Y
-                    | None -> -infinity
-                let mutable further = 0
-                while latest.view.zoom.value = zoom0 && further < 200 do
-                    let offsetBefore = viewer.Offset.Y
-                    let middle = (max (tableTopInWindow ()) 0.0 + min (tableBottomInWindow ()) window.ClientSize.Height) / 2.0
-                    window.MouseWheel(Point(tableAndElementRotationCanvasWidth / 2.0, middle), Vector(0.0, -1.0), RawInputModifiers.None)
-                    Dispatcher.UIThread.RunJobs()
-                    if latest.view.zoom.value = zoom0 then
-                        Assert.True(viewer.Offset.Y > offsetBefore, $"a notch that does not zoom must scroll the page (offset %g{viewer.Offset.Y})")
-                    further <- further + 1
-                let atEnd = viewer.Offset.Y >= viewer.Extent.Height - viewer.Viewport.Height - 0.5
-                Assert.True(atEnd || tableTopInWindow () >= -0.5, "the wheel zooms only once the table is in view or the page cannot scroll on")
+                Assert.Equal(zoom0, latest.view.zoom.value)
+                // At the end the plain wheel still never zooms.
+                window.MouseWheel(overTable (), Vector(0.0, -1.0), RawInputModifiers.None)
+                Dispatcher.UIThread.RunJobs()
+                Assert.Equal(zoom0, latest.view.zoom.value)
+                // Ctrl with the wheel zooms the table and leaves the page where it is.
+                let offset = viewer.Offset.Y
+                window.MouseWheel(overTable (), Vector(0.0, 1.0), RawInputModifiers.Control)
+                Dispatcher.UIThread.RunJobs()
                 Assert.NotEqual(zoom0, latest.view.zoom.value)
+                Assert.Equal(offset, viewer.Offset.Y)
             finally
                 window.Close())
 

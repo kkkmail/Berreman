@@ -1051,9 +1051,6 @@ type ConstructorUiId =
     static member openRendererTestButton : ConstructorUiId = ConstructorUiId "OpenRendererTestButton"
     static member openSnapToBeamTestButton : ConstructorUiId = ConstructorUiId "OpenSnapToBeamTestButton"
     static member openSnapToReflectedTestButton : ConstructorUiId = ConstructorUiId "OpenSnapToReflectedTestButton"
-    /// The Select bay's list of the table's elements, and one element's item in it (spec 0051 `.manual/003` 1.2, 3.6).
-    static member tableElementList : ConstructorUiId = ConstructorUiId "TableElementList"
-    static member tableElementListItem (element : ConstructorUiKey) : ConstructorUiId = ConstructorUiId $"TableElementListItem_{element.value}"
     /// The note beside Record experiment, its name's `{note}` (spec 0051 `.manual/003` 3.9).
     static member recordNoteField : ConstructorUiId = ConstructorUiId "RecordNoteField"
     /// The import dialog's count of the rows that ask nothing (spec 0051 `.manual/003` 5.3).
@@ -1071,8 +1068,11 @@ type ConstructorUiId =
     static member entryRenameItem : ConstructorUiId = ConstructorUiId "EntryRenameItem"
     /// A grid table's Copy as CSV button: `CopyCsvButton_<table id>` (spec 0051 `.manual/007` 1.4).
     static member copyTableCsvButton (table : ConstructorUiId) : ConstructorUiId = ConstructorUiId $"CopyCsvButton_{table.value}"
-    /// A page's `?` Help panel, `PageHelp_<page>` (spec 0051 `.manual/007` 1.6).
-    static member pageHelpPanel (page : ConstructorUiKey) : ConstructorUiId = ConstructorUiId $"PageHelp_{page.value}"
+    /// The `?` at the right of the page row, or of a window's top, that opens the help window (spec 0051 `.manual/010`).
+    static member helpButton : ConstructorUiId = ConstructorUiId "HelpButton"
+    /// A help window and its document (spec 0051 `.manual/010`).
+    static member helpWindow : ConstructorUiId = ConstructorUiId "HelpWindow"
+    static member helpDocument : ConstructorUiId = ConstructorUiId "HelpDocument"
     /// The chosen entry's Edit, on its line (spec 0051 `.manual/007` 1.2).
     static member pageEditButton : ConstructorUiId = ConstructorUiId "PageEditButton"
     /// Save or Create of the page's draft, withheld until it changed (spec 0051 `.manual/007` 1.2).

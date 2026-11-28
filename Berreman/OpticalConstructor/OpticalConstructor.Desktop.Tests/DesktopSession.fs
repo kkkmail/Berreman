@@ -371,6 +371,38 @@ module DesktopSession =
                 | _ -> None)
             |> Option.defaultValue ""
 
+        /// Turns the wheel `notches` over `element`'s centre (down when negative), Ctrl held with it when `withCtrl`.
+        member this.wheelOver (element : AutomationElement) (notches : float) (withCtrl : bool) : unit =
+            let at = element.BoundingRectangle
+            FlaUI.Core.Input.Mouse.MoveTo(at.Left + at.Width / 2, at.Top + at.Height / 2)
+            if withCtrl then
+                use _ = FlaUI.Core.Input.Keyboard.Pressing(FlaUI.Core.WindowsAPI.VirtualKeyShort.CONTROL)
+                FlaUI.Core.Input.Mouse.Scroll notches
+            else FlaUI.Core.Input.Mouse.Scroll notches
+
+        /// Clicks `element`'s centre once the plain wheel over `window`'s page has scrolled it into view: AGENTS.md's third
+        /// way, for a figure on the table that offers no pattern of its own.
+        member this.clickScrolledIntoView (window : Window) (element : AutomationElement) : unit =
+            window.SetForeground()
+            let inView () : bool =
+                let page = window.BoundingRectangle
+                let at = element.BoundingRectangle
+                at.Top >= page.Top + 160 && at.Bottom <= page.Bottom - 20
+            let rec scroll (left : int) : unit =
+                if not (inView ()) && left > 0 then
+                    let page = window.BoundingRectangle
+                    let before = element.BoundingRectangle.Top
+                    FlaUI.Core.Input.Mouse.MoveTo(page.Left + page.Width / 2, page.Top + page.Height / 2)
+                    FlaUI.Core.Input.Mouse.Scroll(if before > page.Top + 160 then -1.0 else 1.0)
+                    let deadline = DateTime.UtcNow.AddSeconds 2.0
+                    while element.BoundingRectangle.Top = before && DateTime.UtcNow < deadline do
+                        Thread.Sleep 50
+                    if element.BoundingRectangle.Top <> before then scroll (left - 1)
+            scroll 80
+            Assert.True(inView (), $"{element.Properties.AutomationId.ValueOrDefault} could not be scrolled into view")
+            let at = element.BoundingRectangle
+            FlaUI.Core.Input.Mouse.LeftClick(System.Drawing.Point(at.Left + at.Width / 2, at.Top + at.Height / 2))
+
         /// Cancels the native dialog.
         member this.cancelNativeDialog () : unit =
             let dialog = this.nativeDialog
@@ -390,6 +422,8 @@ module DesktopSession =
 
     /// Starts the app over `sandbox` and applies the first start's import decisions through their dialog.
     let launch (sandbox : DesktopSandbox) : DesktopApp =
+        // The pointer a previous fact left over the screen would raise tooltips and hover readouts in this one.
+        FlaUI.Core.Input.Mouse.MoveTo(0, 0)
         let start = ProcessStartInfo(Path.Combine(sandbox.app, "Softellect.Berreman.OpticalConstructor.App.exe"), WorkingDirectory = sandbox.app)
         let app = { application = Application.Launch start; automation = new UIA3Automation() }
         let launcher = app.window "Launcher"

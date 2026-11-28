@@ -1,5 +1,5 @@
-/// The frame every kit page shares: its header with its help and its own status, the discard question, Save and Cancel,
-/// the in-place rename and the dynamic buttons' menus (spec 0051 `.manual/007` Phase 1).
+/// The frame every kit page shares: its header with its own status, the discard question, Save and Cancel, the in-place
+/// rename, the dynamic buttons' menus and the entries' flow (spec 0051 `.manual/007` Phase 1, `.manual/010`).
 module OpticalConstructor.Ui.KitPageFrame
 
 open Avalonia
@@ -13,7 +13,6 @@ open Avalonia.FuncUI.DSL
 open Avalonia.FuncUI.Types
 open OpticalConstructor.Controls
 open OpticalConstructor.Ui.TableAndElementRotationView
-open OpticalConstructor.Ui.PageHelpTexts
 
 type TableAndElementRotationModel with
 
@@ -73,40 +72,45 @@ type TableAndElementRotationModel with
             ]
         | None -> []
 
-    /// The page's header: its heading and its `?` help, then its own status and the discard question (spec 0051
-    /// `.manual/007` 1.6, 1.7).
+    /// The page's header: its heading, then its own status and the discard question; its help is the page row's `?`
+    /// (spec 0051 `.manual/007` 1.7, `.manual/010`).
     member model.pageHeader (dispatch : TableAndElementRotationMsg -> unit) : IView list =
-        let step = model.flowStep
         [
             TextBlock.create [
                 TextBlock.fontWeight FontWeight.SemiBold
                 TextBlock.fontSize 15.0
                 TextBlock.margin (Thickness(0.0, 0.0, 0.0, 2.0))
-                TextBlock.text step.caption.value
+                TextBlock.text model.flowStep.caption.value
             ]
             :> IView
-            PageControls.pageHelpView (ConstructorUiId.pageHelpPanel step.caption.uiKey) step.help
         ]
         @ model.pageStatusRows
         @ model.leaveQuestionRows dispatch
 
-    /// Save (or Create) withheld until the draft changed, then Cancel, which asks first when it did (spec 0051
-    /// `.manual/007` 1.2).
-    member model.draftActions (commit : ControlCaption) (dispatch : TableAndElementRotationMsg -> unit) : IView =
+    /// Save (or Create), withheld until the draft changed, then Cancel, which asks first when it did: the verbs that take
+    /// Edit's place on the line of what is edited, or head what is created (spec 0051 `.manual/007` 1.2, `.manual/010`).
+    member model.draftVerbs (commit : ControlCaption) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
         let availability =
             match model.pageDraftState, model.kitWrites with
             | DraftChanged, ControlOffered -> ControlOffered
             | DraftChanged, ControlWithheld
             | DraftUnchanged, _ -> ControlWithheld
+        [
+            Border.create [
+                Border.child (CommandControls.actionCommandWhen availability ConstructorUiId.pageSaveButton commit PositiveCommand (fun () -> dispatch CommitPageDraft))
+            ]
+            |> View.withKey $"DraftSave_{availability.isEnabled}"
+            :> IView
+            CommandControls.actionCommand ConstructorUiId.pageCancelButton (ControlCaption "Cancel") NegativeCommand (fun () -> dispatch CancelPageDraft)
+        ]
+
+    /// `draftVerbs` as a row of their own, under the draft (spec 0051 `.manual/007` 1.2).
+    member model.draftActions (commit : ControlCaption) (dispatch : TableAndElementRotationMsg -> unit) : IView =
         StackPanel.create [
             StackPanel.orientation Orientation.Horizontal
             StackPanel.margin (Thickness(0.0, 4.0, 0.0, 6.0))
-            StackPanel.children [
-                CommandControls.actionCommandWhen availability ConstructorUiId.pageSaveButton commit PositiveCommand (fun () -> dispatch CommitPageDraft)
-                CommandControls.actionCommand ConstructorUiId.pageCancelButton (ControlCaption "Cancel") NegativeCommand (fun () -> dispatch CancelPageDraft)
-            ]
+            StackPanel.children (model.draftVerbs commit dispatch)
         ]
-        |> View.withKey $"DraftActions_{availability.isEnabled}"
         :> IView
 
     /// A dynamic button's menu: Copy name through the window's clipboard, then Rename… of `target` where the page
@@ -173,6 +177,23 @@ type ControlCaption with
         ]
         :> IView
 
+    /// The heading of what is created, with `verbs` on its line: Create and Cancel (spec 0051 `.manual/010`).
+    member this.pageHeadingWith (verbs : IView list) : IView =
+        WrapPanel.create [
+            WrapPanel.orientation Orientation.Horizontal
+            WrapPanel.margin (Thickness(0.0, 6.0, 0.0, 2.0))
+            WrapPanel.children (
+                TextBlock.create [
+                    TextBlock.fontWeight FontWeight.SemiBold
+                    TextBlock.verticalAlignment VerticalAlignment.Center
+                    TextBlock.margin (Thickness(0.0, 0.0, 12.0, 4.0))
+                    TextBlock.text this.value
+                ]
+                :> IView
+                :: verbs)
+        ]
+        :> IView
+
     /// A wrapping line of a kit page.
     member this.pageLine : IView =
         TextBlock.create [
@@ -207,6 +228,32 @@ let pageScroll (id : ConstructorUiId) (content : IView list) : IView =
 /// `.manual/007` 1.2).
 let entryRows<'Entry> (entries : 'Entry list) (row : 'Entry -> IView) (under : 'Entry -> IView list) : IView list =
     entries |> List.collect (fun entry -> row entry :: under entry)
+
+/// A dynamic list's entries as many to a line as fit, `under` (the chosen entry's block) at the full width under the line
+/// that holds the chosen entry, grouped under `id` and named `name` (spec 0051 `.manual/010`).
+let entryFlow<'Entry>
+    (id : ConstructorUiId)
+    (name : ControlCaption)
+    (entries : 'Entry list)
+    (row : 'Entry -> IView)
+    (markOf : 'Entry -> ChoiceMark)
+    (under : IView list)
+    : IView =
+    let flowed (role : EntryFlowRole) (view : IView) : IView =
+        Border.create [ role.entryFlowAttribute<Border> (); Border.child view ] :> IView
+    let entryViews =
+        entries
+        |> List.map (fun entry ->
+            match markOf entry with
+            | ChosenChoice -> flowed ChosenFlowedEntry (row entry)
+            | UnchosenChoice -> flowed FlowedEntry (row entry))
+    EntryFlowPanel.createView [
+        yield! id.groupAttributes<EntryFlowPanel> ()
+        AttrBuilder<EntryFlowPanel>.CreateProperty<string>(Avalonia.Automation.AutomationProperties.NameProperty, name.value, ValueNone)
+        Panel.margin (Thickness(0.0, 4.0, 0.0, 4.0))
+        Panel.children (entryViews @ (under |> List.map (flowed FlowedDetail)))
+    ]
+    :> IView
 
 /// The block under a chosen entry, indented and framed so it reads as the entry's (spec 0051 `.manual/007` 1.2).
 let underEntry (key : ConstructorUiKey) (children : IView list) : IView list =

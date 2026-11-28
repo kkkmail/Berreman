@@ -222,7 +222,9 @@ let private kitChangesRows (model : TableAndElementRotationModel) (dispatch : Ta
         ]
 
 /// The page row: Items, Setups and Experiments, the switch to the other constructor, the Inverse pages in Inverse, then
-/// Kit; the shown page is chosen, and the row wraps at the window's width (spec 0050 S7.2; 0051 `.manual/007` 2.1, D1).
+/// Kit; the shown page is chosen, and the row wraps at the window's width; the switch to the other constructor leads it, and
+/// `?` at its right opens the shown page's help in a window of its own (spec 0050 S7.2; 0051 `.manual/007` 2.1, D1,
+/// `.manual/010`).
 let private pageRowView (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView =
     let stepBox (step : ConstructorFlowStep) : IView =
         CommandControls.choiceCommand step.flowUiId step.caption (if step = model.flowStep then ChosenChoice else UnchosenChoice) (fun () ->
@@ -233,14 +235,19 @@ let private pageRowView (model : TableAndElementRotationModel) (dispatch : Table
             CommandControls.verbCommand ConstructorUiId.kitSwitchModeButton (ControlCaption "Inverse") (fun () -> dispatch (SwitchConstructorMode InverseConstructor))
         | InverseConstructor ->
             CommandControls.verbCommand ConstructorUiId.kitSwitchModeButton (ControlCaption "Main") (fun () -> dispatch (SwitchConstructorMode ForwardConstructor))
-    let steps = ConstructorFlowStep.stepsOf model.constructorMode
-    let first = steps |> List.filter (fun step -> List.contains step [ ItemsFlowStep; SetupsFlowStep; ExperimentsFlowStep ])
-    let rest = steps |> List.filter (fun step -> not (List.contains step [ ItemsFlowStep; SetupsFlowStep; ExperimentsFlowStep ]))
-    WrapPanel.create [
-        yield! ConstructorUiId.pageRow.groupAttributes<WrapPanel> ()
-        WrapPanel.orientation Orientation.Horizontal
-        WrapPanel.margin (Thickness(8.0, 6.0, 8.0, 2.0))
-        WrapPanel.children ((first |> List.map stepBox) @ [ switch ] @ (rest |> List.map stepBox))
+    let help : IView =
+        CommandControls.commandButton ConstructorUiId.helpButton (ControlCaption "?") NeutralCommand ControlOffered (fun () ->
+            model.kitShell.openHelp model.flowStep.helpTopic) [ Button.margin (Thickness(8.0, 0.0, 0.0, 4.0)); Button.minWidth 32.0 ]
+    DockPanel.create [
+        DockPanel.margin (Thickness(8.0, 6.0, 8.0, 2.0))
+        DockPanel.children [
+            Border.create [ Border.dock Dock.Right; Border.verticalAlignment VerticalAlignment.Top; Border.child help ]
+            WrapPanel.create [
+                yield! ConstructorUiId.pageRow.groupAttributes<WrapPanel> ()
+                WrapPanel.orientation Orientation.Horizontal
+                WrapPanel.children (switch :: (ConstructorFlowStep.stepsOf model.constructorMode |> List.map stepBox))
+            ]
+        ]
     ]
     :> IView
 
@@ -291,21 +298,30 @@ let private kitVerbsRow (model : TableAndElementRotationModel) (dispatch : Table
     ]
     :> IView
 
-/// The naming template: read-only with Edit, or, in Editing, its field and Save and Cancel (spec 0050 S8.3; 0051
-/// `.manual/007` 2.2).
+/// The naming template: read-only with Edit, or, in Editing, its field with Save and Cancel in Edit's place on its line
+/// (spec 0050 S8.3; 0051 `.manual/007` 2.2, `.manual/010`).
 let private namingTemplateRows (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
     match model.pageMode with
     | EditingPageEntry ->
         [
-            TextBox.create [
-                yield! ConstructorUiId.namingTemplateField.inputAttributes<TextBox> ()
-                TextBox.horizontalAlignment HorizontalAlignment.Stretch
-                TextBox.margin (Thickness(0.0, 0.0, 0.0, 4.0))
-                TextBox.text model.namingTemplateText.value
-                TextBox.onTextChanged (Option.ofObj >> Option.map ControlCaption >> Option.iter (SetNamingTemplateText >> dispatch))
+            DockPanel.create [
+                DockPanel.children [
+                    StackPanel.create [
+                        StackPanel.dock Dock.Right
+                        StackPanel.orientation Orientation.Horizontal
+                        StackPanel.margin (Thickness(8.0, 0.0, 0.0, 0.0))
+                        StackPanel.children (model.draftVerbs (ControlCaption "Save") dispatch)
+                    ]
+                    TextBox.create [
+                        yield! ConstructorUiId.namingTemplateField.inputAttributes<TextBox> ()
+                        TextBox.horizontalAlignment HorizontalAlignment.Stretch
+                        TextBox.margin (Thickness(0.0, 0.0, 0.0, 4.0))
+                        TextBox.text model.namingTemplateText.value
+                        TextBox.onTextChanged (Option.ofObj >> Option.map ControlCaption >> Option.iter (SetNamingTemplateText >> dispatch))
+                    ]
+                ]
             ]
             :> IView
-            model.draftActions (ControlCaption "Save") dispatch
         ]
     | BrowsingPage
     | CreatingPageEntry ->

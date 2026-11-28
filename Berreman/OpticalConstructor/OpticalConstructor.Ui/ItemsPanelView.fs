@@ -300,8 +300,8 @@ let private itemDetailsRows (model : TableAndElementRotationModel) (item : Item)
     @ itemPhotoThumbnail model item
     @ [ itemParameterGridView model item item.parameters dispatch; item.revisionsView ]
 
-/// The chosen item's edit in place: its label, notes and photo as drafted, its parameters with their editor under the
-/// pressed one, then Save and Cancel (spec 0051 `.manual/007` 4.2).
+/// The chosen item's edit in place: Save and Cancel in Edit's place, then its label, notes and photo as drafted and its
+/// parameters with their editor under the pressed one (spec 0051 `.manual/007` 4.2, `.manual/010`).
 let private itemEditRows (model : TableAndElementRotationModel) (item : Item) (draft : ItemEditDraft) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
     let notesBox =
         TextBox.create [
@@ -338,6 +338,7 @@ let private itemEditRows (model : TableAndElementRotationModel) (item : Item) (d
             | DroppedItemPhoto, _ -> []
         CommandControls.verbCommandOn ConstructorUiId.itemChoosePhotoButton (ControlCaption "Choose photo…") choosePhoto :: remove
     [
+        WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ] :> IView
         itemsPanelField (ControlCaption "Label:") ConstructorUiId.itemLabelField draft.labelText (SetItemDraftLabel >> dispatch)
         itemInfoLine ConstructorUiId.itemModelText (ControlCaption $"Model: {(model.itemModelCaption item).value}")
         itemInfoLine ConstructorUiId.itemDialText (ControlCaption $"Dial: {item.dial.caption.value}")
@@ -347,11 +348,10 @@ let private itemEditRows (model : TableAndElementRotationModel) (item : Item) (d
         WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children photoVerbs ] :> IView
         (ControlCaption "Parameters: press a name to edit it.").itemsPanelLine
         itemParameterGridView model item draft.parameters dispatch
-        model.draftActions (ControlCaption "Save") dispatch
     ]
 
-/// The creation form: the model chosen in the library window, Choose another…, the label, the dial, then Create and
-/// Cancel (spec 0051 `.manual/007` 4.3).
+/// The creation form: Create and Cancel on its heading, then the model chosen in the library window, Choose another…, the
+/// label and the dial (spec 0051 `.manual/007` 4.3, `.manual/010`).
 let private itemCreateRows (model : TableAndElementRotationModel) (form : AddItemForm) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
     let chooseModel () : unit =
         model.kitShell.chooseItemModel
@@ -372,7 +372,7 @@ let private itemCreateRows (model : TableAndElementRotationModel) (form : AddIte
         itemsPanelChoice (Some (ConstructorUiId.newItemDialChoice form.dial)) (ConstructorUiId.newItemDialChoice dial) dial.caption (fun () ->
             dispatch (SetNewItemDial dial))
     [
-        (ControlCaption "New item").itemsPanelHeading
+        (ControlCaption "New item").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch)
         itemInfoLine ConstructorUiId.addItemChosenText chosen
         CommandControls.verbCommand ConstructorUiId.addItemChooseModelButton chooseCaption chooseModel |> itemsPanelListBox
         itemsPanelField (ControlCaption "Label:") ConstructorUiId.newItemLabelField form.labelText (SetNewItemLabel >> dispatch)
@@ -381,7 +381,6 @@ let private itemCreateRows (model : TableAndElementRotationModel) (form : AddIte
             WrapPanel.orientation Orientation.Horizontal
             WrapPanel.children [ dialBox FixedMounting; dialBox (DialMounted ItemModels.DialPositive); dialBox (DialMounted ItemModels.DialNegative) ]
         ]
-        model.draftActions (ControlCaption "Create") dispatch
     ]
 
 /// The Items page: New item… while the kit takes writes, then the kit's items, the chosen one open under its row; in

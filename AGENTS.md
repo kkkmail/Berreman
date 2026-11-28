@@ -620,22 +620,31 @@ This is a spec-driven, gated repository.
   below it (Main's page, the Material editor). `ScrollExtentTests` is the law (800 × 600 and 1000 × 540:
   every control of every window can be scrolled fully on screen) — add a new window to it. Never put a
   WrapPanel (or a wrapping TextBlock) inside a horizontal StackPanel: it gets an unbounded width and never
-  wraps — dock the label in a DockPanel instead. A plain wheel over the Main table scrolls the page until
-  the table is fully in view, then zooms it (`wheelTarget`); with a modifier it is always the table's.
+  wraps — dock the label in a DockPanel instead. A plain wheel over a setup's table always scrolls the page;
+  Ctrl with it zooms the table, and in an editable table the other modifiers turn or zoom the selected element
+  (`wheelTarget`, spec 0051 `.manual/010`).
 - **The kit window is one row of pages** (`KitWindowView.fs`, `ConstructorFlowStep.stepsOf`, spec 0051 `.manual/007`
-  2.1): Items · Setups · Experiments · the switch to the other constructor · Data · Unknowns · Plan · Fit · Results (the
-  Inverse one alone) · Kit, a row above the page it shows. The Kit page holds the kit's lines, Send kit…, Show in
+  2.1, `.manual/010`): the switch to the other constructor · Items · Setups · Experiments · Data · Unknowns · Plan · Fit
+  · Results (the Inverse one alone) · Kit, then `?` at the row's right, a row above the page it shows. The Kit page holds the kit's lines, Send kit…, Show in
   Explorer, Copy experiments…, Reload changes, Close kit, Guide…, the naming template and Publish. The table's ribbon
   (Add, opening first · Rotate · Move · Render · Details) shows only in a setup's Create or Edit; there is no Select
   or Experiments bay, and the Launcher alone opens the Library and Materials windows. Attach data file… is the chosen
   experiment's Edit on the Data page; a chosen experiment's View chart ↗ opens its chart, a Mueller polarimeter's as the
   15 elements over m11 (`DetectorCharting`).
-- **Every page follows the page rules** (`KitPageFrame.fs`, spec 0051 `.manual/007` 1.2–1.6): one state at a time
-  (`PageMode`: Browsing, Editing or Creating); the entries are dynamic buttons, a press chooses one and opens its details
-  in place under it, a second press closes them; Edit and New… open a draft in place, Save (or Create) is withheld until
-  the draft changed and writes once, Cancel and every leave ask "Discard your changes?" when it did (`PageLeave`); a
-  status shows on the page it was raised on (`kitStatusStep`); an entry's menu offers Copy name and Rename… (Rename
-  re-points what references it); the header carries the page's Help (`PageHelpTexts.fs`). A new page follows them.
+- **Every page follows the page rules** (`KitPageFrame.fs`, spec 0051 `.manual/007` 1.2–1.6, `.manual/010`): one state
+  at a time (`PageMode`: Browsing, Editing or Creating); the entries are dynamic buttons, a press chooses one and opens
+  its details in place under it, a second press closes them; setups and experiments sit as many to a line as fit, the
+  chosen one's block under the line it is on (`entryFlow`, `EntryFlowPanel`); Edit and New… open a draft in place, Save
+  and Cancel take Edit's place on the line of what is edited and Create and Cancel head what is created (`draftVerbs`;
+  the Data page keeps them under its points), Save (or Create) is withheld until the draft changed and writes once,
+  Cancel and every leave ask "Discard your changes?" when it did (`PageLeave`); a status shows on the page it was raised
+  on (`kitStatusStep`); an entry's menu offers Copy name and Rename… (Rename re-points what references it). A new page
+  follows them.
+- **Help is a window of its own** (`HelpText.fs`, `HelpWindow.fs`, spec 0051 `.manual/010`; STL VNC's help): the page
+  row's `?` and F1 open the shown page's help, the Options window's `?` and F1 its own, beside the window, one per topic,
+  brought forward when asked again; Esc and F1 close it. The help is Markdown, one file per `HelpTopic` under
+  `OpticalConstructor.Controls/help/`, copied beside the app and read once through `HelpProxy`, drawn as Markdown
+  (Markdig); a new page or window gets its topic and its file.
 - **Only the light source is placed freely.** It moves in table x / y / z (`Placement.height`,
   `moveLocks`, `Mobility.MovesFreely`), unbounded, and starts with every move and rotation locked;
   the beam root is its 3-D centre, so moving it carries the whole beam — an x move included: the

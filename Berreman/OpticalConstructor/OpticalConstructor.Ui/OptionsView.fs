@@ -118,18 +118,9 @@ let updateOptions (msg : OptionsMsg) (model : OptionsModel) : OptionsOutcome =
     | ConfirmDiscardOptions -> OptionsClose
     | KeepEditingOptions -> OptionsStayOpen { model with question = NoOptionsQuestion }
 
-/// The Options window's help (spec 0051 `.manual/007` 1.6).
-let optionsHelp : PageHelp =
-    {
-        paragraphs =
-            [
-                ControlCaption "The app's options. The tooltip delay is how long a button's explanation waits under the pointer before it shows."
-                ControlCaption "Save writes the options and applies them at once; Cancel closes, asking first when something changed."
-            ]
-    }
-
-/// The Options window's view (spec 0051 `.manual/007` 1.5).
-let optionsView (model : OptionsModel) (dispatch : OptionsMsg -> unit) : IView =
+/// The Options window's view: `?` at its top right opens its help through `showHelp` (spec 0051 `.manual/007` 1.5,
+/// `.manual/010`).
+let optionsView (showHelp : unit -> unit) (model : OptionsModel) (dispatch : OptionsMsg -> unit) : IView =
     let saveAvailability =
         match model.draftState, model.typedDelayOpt with
         | TableAndElementRotationView.DraftChanged, Some _ -> ControlOffered
@@ -157,7 +148,11 @@ let optionsView (model : OptionsModel) (dispatch : OptionsMsg -> unit) : IView =
         StackPanel.margin (Thickness 12.0)
         StackPanel.children (
             [
-                PageControls.pageHelpView (ConstructorUiId.pageHelpPanel (ConstructorUiKey "Options")) optionsHelp
+                Border.create [
+                    Border.horizontalAlignment HorizontalAlignment.Right
+                    Border.child (
+                        CommandControls.commandButton ConstructorUiId.helpButton (ControlCaption "?") NeutralCommand ControlOffered showHelp [ Button.minWidth 32.0 ])
+                ]
                 DockPanel.create [
                     DockPanel.margin (Thickness(0.0, 4.0, 0.0, 6.0))
                     DockPanel.children [

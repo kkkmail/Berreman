@@ -504,6 +504,26 @@ module ItemsPanelTests =
                     Assert.True((findControl window ConstructorUiId.pageSaveButton).IsEnabled, "Create is offered for a chosen model")
                     assertOneRowRightOf window ConstructorUiId.pageSaveButton ConstructorUiId.pageCancelButton)))
 
+    /// Spec 0051 `.manual/010`: Save and Cancel take Edit's place at the top of the item's block, and Create and Cancel
+    /// head the creation form.
+    [<Fact>]
+    let ``an item's Edit gives way to Save and Cancel at the top of its block, and Create and Cancel head the creation form`` () : unit =
+        HeadlessSession.run (fun () ->
+            withScene (fun scene ->
+                let top (window : Window) (id : ConstructorUiId) : float =
+                    match (findControl window id).TranslatePoint(Point(0.0, 0.0), window) |> Option.ofNullable with
+                    | Some corner -> corner.Y
+                    | None -> nan
+                let editing = scene |> update (AddItem cpl1Draft) |> inItemEdit cpl1Id
+                withItemsPanel editing (fun window ->
+                    assertAbsent window ConstructorUiId.pageEditButton
+                    assertOneRowRightOf window ConstructorUiId.pageSaveButton ConstructorUiId.pageCancelButton
+                    Assert.True(top window ConstructorUiId.pageSaveButton < top window ConstructorUiId.itemLabelField, "Save and Cancel head the item's edit"))
+                let creating = scene |> update (ShowFlowStep ItemsFlowStep) |> update BeginPageCreate
+                withItemsPanel creating (fun window ->
+                    assertOneRowRightOf window ConstructorUiId.pageSaveButton ConstructorUiId.pageCancelButton
+                    Assert.True(top window ConstructorUiId.pageSaveButton < top window ConstructorUiId.addItemChosenText, "Create and Cancel head the creation form"))))
+
     [<Fact>]
     let ``the parameter editor offers Known and Unknown, and Set and Cancel on one row`` () : unit =
         HeadlessSession.run (fun () ->

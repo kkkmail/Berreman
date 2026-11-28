@@ -251,23 +251,20 @@ let private studyOfferRows (model : TableAndElementRotationModel) (study : Study
             :> IView
         ]
 
-/// What the page shows under the chosen study: Edit, its experiments, its parameters and sessions; in Editing, its
-/// offers, its parameters with their editor, then Save and Cancel (spec 0051 `.manual/007` 8.2).
+/// What the page shows under the chosen study: Edit, its experiments, its parameters and sessions; in Editing, Save and
+/// Cancel in Edit's place, its offers, and its parameters with their editor (spec 0051 `.manual/007` 8.2, `.manual/010`).
 let private chosenStudyRows (model : TableAndElementRotationModel) (held : Study) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
     let study = model.shownStudy held
     let experimentNames = study.experiments |> List.map _.value |> String.concat ", "
     let edit : IView list =
         match model.kitWrites, model.pageMode with
         | ControlOffered, BrowsingPage -> [ CommandControls.verbCommand ConstructorUiId.pageEditButton (ControlCaption "Edit") (fun () -> dispatch BeginPageEdit) ]
+        | ControlOffered, EditingPageEntry ->
+            [ WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ] :> IView ]
         | _ -> []
     let offers : IView list =
         match model.pageMode with
         | EditingPageEntry -> studyOfferRows model study dispatch
-        | BrowsingPage
-        | CreatingPageEntry -> []
-    let actions : IView list =
-        match model.pageMode with
-        | EditingPageEntry -> [ model.draftActions (ControlCaption "Save") dispatch ]
         | BrowsingPage
         | CreatingPageEntry -> []
     edit
@@ -282,14 +279,13 @@ let private chosenStudyRows (model : TableAndElementRotationModel) (held : Study
         studyParameterGrid model study dispatch
     ]
     @ studySessionRows model study dispatch
-    @ actions
 
-/// The New study form: its name and the experiments to fit, each with its role and data badge, then Create and Cancel
-/// (spec 0050 S11.5; 0051 `.manual/007` 8.2).
+/// The New study form: Create and Cancel on its heading, its name and the experiments to fit, each with its role and data
+/// badge (spec 0050 S11.5; 0051 `.manual/007` 8.2, `.manual/010`).
 let private newStudyRows (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
     let chosen = model.studySurface.newStudyExperiments
     [
-        (ControlCaption "New study").pageHeading
+        (ControlCaption "New study").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch)
         DockPanel.create [
             DockPanel.margin (Thickness(0.0, 2.0, 0.0, 4.0))
             DockPanel.children [
@@ -318,7 +314,6 @@ let private newStudyRows (model : TableAndElementRotationModel) (dispatch : Tabl
                     CommandControls.choiceCommand id caption (if List.contains experiment.name chosen then ChosenChoice else UnchosenChoice) (fun () ->
                         dispatch (ToggleNewStudyExperiment experiment.name))))
         ]
-        model.draftActions (ControlCaption "Create") dispatch
     ]
 
 /// The Unknowns page (spec 0050 S11.5; 0051 `.manual/007` 8.2).

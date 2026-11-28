@@ -193,6 +193,7 @@ module ConstructorUiIdHelp =
                 | "KitChangesReloadButton" -> "Reads the changed files again; your unsaved state of them is dropped."
                 | "KitChangesKeepMineButton" -> "Keeps what this window holds and stops offering the reload."
                 | "KitCloseButton" -> "Closes this kit's window; nothing is lost."
+                | "HelpButton" -> "Opens this page's help in a window of its own, so you can read it while you work; F1 opens it too."
                 | "PageEditButton" -> "Lets you change this entry; Save writes the change, Cancel drops it."
                 | "PageSaveButton" -> "Writes the changes, once; offered only when something changed."
                 | "PageCancelButton" -> "Drops the changes; asks first when something changed."

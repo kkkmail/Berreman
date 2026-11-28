@@ -485,6 +485,32 @@ module StudyViewTests =
                     UiDriver.ById.assertAbsent window (ConstructorUiId.studySessionGainChoice session))
             finally model.kit.close () |> SceneTestFixture.kitSuccess)
 
+    /// Spec 0051 `.manual/010`: "Unknowns. Save / Cancel appear at the bottom but they must appear instead of Edit (at the
+    /// top)."
+    [<Fact>]
+    let ``a study's Edit gives way to Save and Cancel at the top of its block, and New study heads its form with Create and Cancel`` () : unit =
+        HeadlessSession.run (fun () ->
+            let model = TestAppScope.studyKitIn owner
+            let boundsIn (window : Window) (id : ConstructorUiId) : Rect =
+                let control = UiDriver.ById.findControl window id
+                match control.TranslatePoint(Point(0.0, 0.0), window) |> Option.ofNullable with
+                | Some corner -> Rect(corner, control.Bounds.Size)
+                | None -> failwith $"{id.value} is not in the window"
+            try
+                withStudyWindow (inStudyEdit model) (fun window ->
+                    UiDriver.ById.assertAbsent window ConstructorUiId.pageEditButton
+                    let save = boundsIn window ConstructorUiId.pageSaveButton
+                    let cancel = boundsIn window ConstructorUiId.pageCancelButton
+                    Assert.True(abs (save.Center.Y - cancel.Center.Y) < 1.0, "Save and Cancel share a line")
+                    Assert.True(save.Bottom <= (boundsIn window ConstructorUiId.studyExperimentsText).Top + 0.5, "Save and Cancel head the study's block")
+                    Assert.Single(UiDriver.ById.controlsWithId window ConstructorUiId.pageSaveButton) |> ignore)
+                let creating = model |> updateTableAndElementRotation (ShowFlowStep UnknownsFlowStep) |> updateTableAndElementRotation BeginPageCreate
+                withStudyWindow creating (fun window ->
+                    Assert.True(
+                        (boundsIn window ConstructorUiId.pageSaveButton).Bottom <= (boundsIn window ConstructorUiId.newStudyNameField).Top + 0.5,
+                        "Create heads the New study form"))
+            finally model.kit.close () |> SceneTestFixture.kitSuccess)
+
     [<Fact>]
     let ``the New fit run form's mode choice drafts the mode, and the study keeps its own until a run starts`` () : unit =
         HeadlessSession.run (fun () ->

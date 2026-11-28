@@ -85,9 +85,27 @@ module DesktopPagesSurveyTests =
 
     let private qzLr = StudyName "QZ-LR"
 
+    /// Presses `?` on `step`'s page and answers its help window's texts, then closes it with Esc (spec 0051 `.manual/010`).
+    let private helpOf (app : DesktopApp) (window : Window) (step : ConstructorFlowStep) : string list =
+        app.invoke window step.flowUiId
+        app.invoke window ConstructorUiId.helpButton
+        let help = app.window step.helpTopic.caption.value
+        let texts = waitFor $"the help of {step.caption.value}" 10.0 (fun () -> match textsUnder help with [] -> None | texts -> Some texts)
+        help.SetForeground()
+        FlaUI.Core.Input.Keyboard.Type(FlaUI.Core.WindowsAPI.VirtualKeyShort.ESCAPE)
+        waitFor $"the help of {step.caption.value} to close" 10.0 (fun () ->
+            let open' =
+                app.windows
+                |> List.exists (fun top ->
+                    top.Title = step.helpTopic.caption.value
+                    || top.FindAllChildren(condition (fun factory -> factory.ByControlType(ControlType.Window))) |> Array.exists (fun owned -> owned.Name = step.helpTopic.caption.value))
+            if open' then None else Some ())
+        texts
+
     let private inversePages : ConstructorFlowStep list = ConstructorFlowStep.stepsOf InverseConstructor
 
-    /// 006-1 (a–d, l): the page row, the Kit page, the table's tabs and the help (spec 0051 `.manual/007` 1.6, 2.1–2.3).
+    /// 006-1 (a–d, l): the page row, the Kit page, the table's tabs and the help (spec 0051 `.manual/007` 1.6, 2.1–2.3;
+    /// `.manual/010`: the switch first, `?` at the row's right opening the page's help in a window of its own).
     [<Fact>]
     [<Trait("Category", "desktop")>]
     let ``006-1: the page row leads the kit window, the kit's verbs and Publish are the Kit page's, the table's tabs a setup's Edit's, and every page has its help`` () : unit =
@@ -95,13 +113,9 @@ module DesktopPagesSurveyTests =
         let sandbox = createSandbox "pages-row"
         use app = launch sandbox
         let inverse = openKit app ConstructorUiId.openInverseButton sandbox.opticsMueller
-        // 006-1a, 006-1b: one row in this order, the switch named by the other constructor alone.
+        // 006-1a, 006-1b, 010: one row in this order, the switch first and named by the other constructor alone.
         let row = app.find inverse ConstructorUiId.pageRow
-        let flowIds (steps : ConstructorFlowStep list) : ConstructorUiId list = steps |> List.map (fun step -> step.flowUiId)
-        let order =
-            flowIds [ ItemsFlowStep; SetupsFlowStep; ExperimentsFlowStep ]
-            @ [ ConstructorUiId.kitSwitchModeButton ]
-            @ flowIds [ DataFlowStep; UnknownsFlowStep; PlanFlowStep; FitFlowStep; ResultsFlowStep; KitFlowStep ]
+        let order = ConstructorUiId.kitSwitchModeButton :: (inversePages |> List.map (fun step -> step.flowUiId))
         let placed = order |> List.map (app.find row)
         for (first, second) in List.pairwise placed do
             let sameLine = abs (first.BoundingRectangle.Top - second.BoundingRectangle.Top) < 10
@@ -109,6 +123,12 @@ module DesktopPagesSurveyTests =
                 (sameLine && first.BoundingRectangle.Left < second.BoundingRectangle.Left) || second.BoundingRectangle.Top > first.BoundingRectangle.Top + 10,
                 $"'{first.Name}' must come before '{second.Name}' in the page row")
         Assert.Equal("Main", (app.find row ConstructorUiId.kitSwitchModeButton).Name)
+        // 010: `?` sits at the row's right, on its first line.
+        let help = app.find inverse ConstructorUiId.helpButton
+        let lastPage = List.last placed
+        Assert.True(help.BoundingRectangle.Left > lastPage.BoundingRectangle.Right, "? sits right of the row's last page")
+        Assert.True(inverse.BoundingRectangle.Right - help.BoundingRectangle.Right < 40, "? is right-aligned")
+        Assert.True(abs (help.BoundingRectangle.Top - (List.head placed).BoundingRectangle.Top) < 10, "? is on the row's first line")
         Assert.DoesNotContain(textsUnder inverse @ (placed |> List.map (fun button -> button.Name)), fun text -> text.StartsWith "Switch to")
         // 006-1c: the kit's verbs and Publish are on the Kit page alone.
         let kitVerbs =
@@ -131,13 +151,24 @@ module DesktopPagesSurveyTests =
         let tabs = BayNames.allBayNames |> List.map (fun bay -> app.find inverse (ConstructorUiId.ribbonTab bay.uiKey))
         Assert.DoesNotContain(tabs, fun tab -> tab.Name = "Experiments")
         cancelDraft app inverse
-        // 006-1l: every page heads with its help.
+        // 006-1l, 010: every page's `?` opens its help in a window of its own, headed by the page's name; Esc closes it.
         for step in inversePages do
-            app.invoke inverse step.flowUiId
-            let help = app.find inverse (ConstructorUiId.pageHelpPanel step.caption.uiKey)
-            if help.Patterns.ExpandCollapse.IsSupported then help.Patterns.ExpandCollapse.Pattern.Expand()
-            let said = waitFor $"the help of {step.caption.value}" 10.0 (fun () -> match textsUnder help |> List.filter (fun text -> text.Length > 40) with [] -> None | texts -> Some texts)
-            Assert.NotEmpty(said)
+            let said = helpOf app inverse step
+            Assert.Equal(step.caption.value, List.head said)
+            Assert.Contains(said, fun text -> text.Length > 40)
+        // 010: the help stays open beside the page while the page is used, and F1 opens the shown page's help too.
+        app.invoke inverse ConstructorUiId.flowSetupsStep
+        app.invoke inverse ConstructorUiId.helpButton
+        let setupsHelp = app.window SetupsHelpTopic.caption.value
+        app.invoke inverse ConstructorUiId.flowExperimentsStep
+        app.find inverse ConstructorUiId.newExperimentButton |> ignore
+        Assert.False(setupsHelp.IsOffscreen, "the help stays open while the page is used")
+        inverse.SetForeground()
+        FlaUI.Core.Input.Keyboard.Type(FlaUI.Core.WindowsAPI.VirtualKeyShort.F1)
+        let experimentsHelp = app.window ExperimentsHelpTopic.caption.value
+        Assert.Contains(textsUnder experimentsHelp, fun text -> text.StartsWith "An experiment is one scan")
+        for shown in [ experimentsHelp; setupsHelp ] do
+            shown.Close()
 
     /// 006-1 (g–k), 006-2: one state at a time, details in place, Edit first, Save on a change, Cancel asks (spec 0051
     /// `.manual/007` 1.2, 4.1, 4.2).
@@ -234,7 +265,8 @@ module DesktopPagesSurveyTests =
         | Some _ -> cancelDraft app kitWindow
         | None -> ()
 
-    /// 006-3: the Setups page (spec 0051 `.manual/007` 5.1–5.4, 5.7).
+    /// 006-3: the Setups page (spec 0051 `.manual/007` 5.1–5.4, 5.7; `.manual/010`: as many to a line as fit, the chosen
+    /// one's block under its line, Save and Cancel on the line in Edit, and the wheel the page's unless Ctrl is held).
     [<Fact>]
     [<Trait("Category", "desktop")>]
     let ``006-3: a chosen setup shows its line with Edit and Copy… on it and its read-only table under it, a second press unchooses it, and Copy… prefills # 1`` () : unit =
@@ -252,6 +284,29 @@ module DesktopPagesSurveyTests =
             let shown = app.find kitWindow id
             Assert.True(abs (verticalCentre shown - verticalCentre line) < 20, $"{id.value} must sit on the setup's line")
         assertUnder "the setup's table" line (app.find kitWindow ConstructorUiId.tableElementCanvas)
+        // 010: the setups sit as many to a line as fit; the chosen one's block opens under its own line, and the lines
+        // after it start under the block.
+        let toggles = startingWith kitWindow "SavedSetup_"
+        let lineOf (toggle : AutomationElement) : int = toggle.BoundingRectangle.Top / 8
+        let lines = toggles |> List.groupBy lineOf
+        Assert.True(lines |> List.exists (fun (_, onLine) -> onLine.Length >= 2), "the setups share lines")
+        let table = app.find kitWindow ConstructorUiId.tableElementCanvas
+        for toggle in toggles do
+            if toggle.BoundingRectangle.Top > chosen.BoundingRectangle.Bottom then assertUnder $"'{toggle.Name}' on a later line" table toggle
+            else Assert.True(toggle.BoundingRectangle.Bottom <= line.BoundingRectangle.Top + 2, $"'{toggle.Name}' lies above the chosen block")
+        Assert.True((app.tryFind kitWindow (ConstructorUiId "TableElementList")).IsNone, "no list repeats the table's elements")
+        // 010: a plain wheel over the table scrolls the page and never zooms the table; Ctrl with the wheel zooms it.
+        let zoomOf () : string =
+            let readout = shownText (app.find kitWindow ConstructorUiId.teReadout)
+            readout.Substring(readout.IndexOf "zoom")
+        kitWindow.SetForeground()
+        let zoom = zoomOf ()
+        let tableTop = table.BoundingRectangle.Top
+        app.wheelOver table -2.0 false
+        waitFor "the page to scroll under the wheel" 10.0 (fun () -> if table.BoundingRectangle.Top < tableTop then Some () else None)
+        Assert.Equal(zoom, zoomOf ())
+        app.wheelOver table 1.0 true
+        waitFor "Ctrl with the wheel to zoom the table" 10.0 (fun () -> if zoomOf () <> zoom then Some () else None)
         Assert.True((app.tryFind kitWindow (ConstructorUiId.ribbonTab BayNames.add.uiKey)).IsNone, "the chosen setup's table is read-only")
         // 006-3a: no Record experiment and no setup grid here.
         Assert.True((app.tryFind kitWindow ConstructorUiId.newExperimentGridButton).IsNone, "the setup grid is the Experiments page's")
@@ -266,9 +321,16 @@ module DesktopPagesSurveyTests =
         app.invoke kitWindow ConstructorUiId.copySetupButton
         Assert.Equal($"{name} # 1", shownText (app.find kitWindow ConstructorUiId.setupNameField))
         cancelDraft app kitWindow
-        // 006-3g: Edit, Save withheld until a change; an unchanged Cancel leaves at once.
+        // 006-3g: Edit, Save withheld until a change; an unchanged Cancel leaves at once. 010: Save and Cancel take Edit's
+        // place on the setup's line, Copy… waits for the edit to end, and nothing waits under the table.
         app.invoke kitWindow ConstructorUiId.pageEditButton
         Assert.False((app.find kitWindow ConstructorUiId.pageSaveButton).IsEnabled, "Save waits for a change")
+        let editedLine = app.find kitWindow ConstructorUiId.setupLineText
+        for id in [ ConstructorUiId.pageSaveButton; ConstructorUiId.pageCancelButton; ConstructorUiId.copySetupButton ] do
+            Assert.True(abs (verticalCentre (app.find kitWindow id) - verticalCentre editedLine) < 20, $"{id.value} must sit on the setup's line in Edit")
+        Assert.True((app.tryFind kitWindow ConstructorUiId.pageEditButton).IsNone, "Save and Cancel take Edit's place")
+        Assert.False((app.find kitWindow ConstructorUiId.copySetupButton).IsEnabled, "Copy… waits for the edit to end")
+        assertUnder "the edited table" (app.find kitWindow ConstructorUiId.pageSaveButton) (app.find kitWindow ConstructorUiId.tableElementCanvas)
         app.invoke kitWindow ConstructorUiId.pageCancelButton
         Assert.True((app.tryFind kitWindow ConstructorUiId.pageLeaveQuestionText).IsNone, "an unchanged Cancel asks nothing")
         Assert.True((before = kitContent sandbox.opticsMueller), "nothing was written")
@@ -290,8 +352,15 @@ module DesktopPagesSurveyTests =
         let first, next = entryIds.[0], entryIds.[1]
         app.invoke kitWindow first
         let details = app.find kitWindow ConstructorUiId.experimentDetailsText
-        assertUnder "the experiment's details" (app.find kitWindow first) details
-        assertAbove "the experiment's details" details (app.find kitWindow next)
+        let chosen = app.find kitWindow first
+        assertUnder "the experiment's details" chosen details
+        // 010: the experiments sit as many to a line as fit; the chosen one's details open under its line, and the lines
+        // after it start under them.
+        let entries = startingWith kitWindow "ExperimentEdit_"
+        Assert.True(abs ((app.find kitWindow next).BoundingRectangle.Top - chosen.BoundingRectangle.Top) < 8, "the experiments share lines")
+        for entry in entries do
+            if entry.BoundingRectangle.Top > chosen.BoundingRectangle.Bottom then assertAbove $"the details over '{entry.Name}'" details entry
+            else Assert.True(entry.BoundingRectangle.Bottom <= details.BoundingRectangle.Top + 2, $"'{entry.Name}' lies on the chosen line or above it")
         app.invoke kitWindow first
         // 006-4d: a second experiment over the chosen setup asks OK / Cancel / Show.
         app.invoke kitWindow ConstructorUiId.newExperimentButton
@@ -360,6 +429,9 @@ module DesktopPagesSurveyTests =
         Assert.DoesNotContain(textsUnder inverse, fun text -> text.StartsWith "Active setup" || text.StartsWith "Loaded setup")
         Assert.Empty(startingWith inverse "StudyParameterScope_")
         app.invoke inverse ConstructorUiId.pageEditButton
+        // 010: Save and Cancel take Edit's place at the top of the study's block.
+        Assert.True((app.tryFind inverse ConstructorUiId.pageEditButton).IsNone, "Save and Cancel take Edit's place")
+        assertUnder "the study's experiments" (app.find inverse ConstructorUiId.pageSaveButton) (app.find inverse ConstructorUiId.studyExperimentsText)
         let rowIds = startingWith inverse "StudyParameterRow_" |> List.map (fun row -> ConstructorUiId (automationIdOf row))
         Assert.True(rowIds.Length >= 2, "the study holds its parameters")
         // Only an unknown has a scope and a link: the rows are pressed in turn until one shows its scope, alone.
@@ -394,13 +466,8 @@ module DesktopPagesSurveyTests =
         use app = launch sandbox
         let inverse = openKit app ConstructorUiId.openInverseButton sandbox.opticsMueller
         chooseStudy app inverse qzLr
-        let helpOf (step : ConstructorFlowStep) : string list =
-            app.invoke inverse step.flowUiId
-            let help = app.find inverse (ConstructorUiId.pageHelpPanel step.caption.uiKey)
-            if help.Patterns.ExpandCollapse.IsSupported then help.Patterns.ExpandCollapse.Pattern.Expand()
-            waitFor $"the help of {step.caption.value}" 10.0 (fun () -> match textsUnder help with [] -> None | texts -> Some texts)
-        Assert.Contains(helpOf PlanFlowStep, fun text -> text.StartsWith "The Measurement Planner says")
-        Assert.Contains(helpOf FitFlowStep, fun text -> text.Contains "New fit run…")
+        Assert.Contains(helpOf app inverse PlanFlowStep, fun text -> text.StartsWith "The Measurement Planner says")
+        Assert.Contains(helpOf app inverse FitFlowStep, fun text -> text.Contains "New fit run…")
         let runs = startingWith inverse "FitRunRow_" |> List.map automationIdOf
         Assert.Equal<string list>(List.sortDescending runs, runs)
         app.invoke inverse ConstructorUiId.newFitRunButton

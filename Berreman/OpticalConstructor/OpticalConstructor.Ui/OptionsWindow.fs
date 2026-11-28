@@ -9,9 +9,9 @@ open OpticalConstructor.Controls
 open OpticalConstructor.Ui.GuideView
 open OpticalConstructor.Ui.OptionsView
 
-/// Hosts the Options window over its proxy; its update closes it on Cancel or on a confirmed discard (spec 0051
-/// `.manual/007` 1.5).
-type OptionsWindow(proxy : OptionsProxy) as this =
+/// Hosts the Options window over its proxy; its update closes it on Cancel or on a confirmed discard; its `?` and F1 open
+/// its help through `help` (spec 0051 `.manual/007` 1.5, `.manual/010`).
+type OptionsWindow(proxy : OptionsProxy, help : HelpWindows) as this =
     inherit HostWindow()
 
     do
@@ -28,7 +28,8 @@ type OptionsWindow(proxy : OptionsProxy) as this =
             | OptionsClose ->
                 this.Close()
                 model
-        Program.mkSimple (fun () -> OptionsModel.ofProxy proxy) update optionsView
+        help.attachKey this (fun () -> OptionsHelpTopic)
+        Program.mkSimple (fun () -> OptionsModel.ofProxy proxy) update (optionsView (fun () -> help.show this OptionsHelpTopic))
         |> Program.withHost this
         |> Program.run
 

@@ -84,6 +84,9 @@ module private Startup =
     /// (spec 0050 S2.4, Close).
     let context = AppContext.create dataLocations workbenchSettings
 
+    /// The app's help windows, one per topic, read from `help/` beside the executable (spec 0051 `.manual/010`).
+    let helpWindows = OpticalConstructor.Ui.HelpWindows(OpticalConstructor.Controls.HelpProxy.create ())
+
 /// Mounts each constructor over its own kit and the shared app library (spec 0050 S4.3).
 module private ConstructorScene =
     let storesOf (context : AppContext) (opened : OpenedKit) : KitLibraryStores =
@@ -149,13 +152,12 @@ module private ConstructorScene =
                                 | Some TableAndElementRotationView.ForwardConstructor
                                 | None -> GuideView.DirectProblemGuide
                             OpticalConstructor.Ui.GuideWindow(kind).Show window
+                    openHelp = Startup.helpWindows.show window
             }
         let init () : TableAndElementRotationView.TableAndElementRotationModel * Cmd<TableAndElementRotationView.TableAndElementRotationMsg> =
-            let seeded = seed ()
-            {
-                seeded with kitShell = shell
-            },
-            Cmd.ofEffect (fun dispatch -> hostDispatch.Value <- dispatch)
+            let seeded = { seed () with kitShell = shell }
+            latest.Value <- Some seeded
+            seeded, Cmd.ofEffect (fun dispatch -> hostDispatch.Value <- dispatch)
         // Spec 0050 S5.3: the title follows the model on every render, so a mode switch or a reload's new name shows.
         let titledView
             (model : TableAndElementRotationView.TableAndElementRotationModel)
@@ -177,6 +179,11 @@ module private ConstructorScene =
         Program.mkProgram init update titledView
         |> Program.withHost window
         |> Program.run
+        // Spec 0051 `.manual/010`: F1 opens the shown page's help, as its `?` does.
+        Startup.helpWindows.attachKey window (fun () ->
+            match latest.Value with
+            | Some model -> model.flowStep.helpTopic
+            | None -> OpticalConstructor.Controls.ItemsHelpTopic)
         // Spec 0051 `.manual/007` D11: closing with a changed draft asks "Discard your changes and close the kit?" first;
         // its Yes sends Close kit, which closes the window.
         window.Closing.Add(fun event ->
@@ -382,7 +389,7 @@ type LauncherWindow(locations : DataLocations, settings : WorkbenchSettings, ope
             let optionsButton =
                 footerButton ConstructorUiId.launcherOptionsButton "Options…" (fun () ->
                     let styles = Application.Current.Styles
-                    OpticalConstructor.Ui.OptionsWindow(OptionsView.OptionsProxy.ofEnvironment locations.environmentFile styles).Show(this))
+                    OpticalConstructor.Ui.OptionsWindow(OptionsView.OptionsProxy.ofEnvironment locations.environmentFile styles, Startup.helpWindows).Show(this))
             let guideButton =
                 footerButton ConstructorUiId.launcherGuideButton "Guide…" (fun () -> OpticalConstructor.Ui.GuideWindow(GuideView.DirectProblemGuide).Show(this))
             let footer = DockPanel()

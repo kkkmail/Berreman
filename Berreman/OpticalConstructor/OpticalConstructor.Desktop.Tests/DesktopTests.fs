@@ -181,20 +181,28 @@ module DesktopTests =
     /// Spec 0051 `.manual/003` 2.3, 3.6, 5.8.
     [<Fact>]
     [<Trait("Category", "desktop")>]
-    let ``Remove asks first, the element list selects, and a chart export is saved where the user says`` () : unit =
+    let ``Remove asks first, a click on the table selects an element, and a chart export is saved where the user says`` () : unit =
         requireDesktop ()
         let sandbox = createSandbox "actions"
         use app = launch sandbox
         let kitWindow = openKit app ConstructorUiId.openMainButton sandbox.opticsMueller
-        // The chosen setup's element list selects an element without the canvas (spec 0051 `.manual/007` 5.1).
+        // The chosen setup's table selects its elements itself; no list repeats them (spec 0051 `.manual/010`). An element's
+        // hover disc is found by its id and clicked at its centre, the selection then named by the readout, as a slot the
+        // setup's line names.
         app.invoke kitWindow ConstructorUiId.flowSetupsStep
-        let list = app.find kitWindow ConstructorUiId.tableElementList
-        let items = list.FindAllDescendants(condition (fun factory -> factory.ByControlType(ControlType.ListItem)))
-        Assert.NotEmpty(items)
-        let last = items.[items.Length - 1]
-        last.Patterns.SelectionItem.Pattern.Select()
-        waitFor "the readout to name the selected slot" 10.0 (fun () ->
-            if (shownText (app.find kitWindow ConstructorUiId.teReadout)).Contains last.Name then Some () else None)
+        let hovers =
+            (app.find kitWindow ConstructorUiId.tableElementCanvas).FindAllDescendants()
+            |> Array.filter (fun (element : AutomationElement) -> (element.Properties.AutomationId.ValueOrDefault |> Option.ofObj |> Option.defaultValue "").StartsWith "ElementHover_")
+        Assert.NotEmpty(hovers)
+        Assert.True((app.tryFind kitWindow (ConstructorUiId "TableElementList")).IsNone, "no list repeats the table's elements")
+        app.clickScrolledIntoView kitWindow hovers.[hovers.Length - 1]
+        let named =
+            waitFor "the readout to name the selected slot" 10.0 (fun () ->
+                match shownText (app.find kitWindow ConstructorUiId.teReadout) with
+                | text when text.StartsWith "Selected: " && not (text.StartsWith "Selected: TABLE") && not (text.StartsWith "Selected: none") ->
+                    Some (text.Substring("Selected: ".Length).Split(" (").[0])
+                | _ -> None)
+        Assert.Contains(named, shownText (app.find kitWindow ConstructorUiId.setupLineText))
         // Remove asks before anything goes; No keeps the experiment and its file.
         let filesBefore = Directory.GetFiles(sandbox.opticsMueller, "*.experiment-json").Length
         app.invoke kitWindow ConstructorUiId.flowExperimentsStep

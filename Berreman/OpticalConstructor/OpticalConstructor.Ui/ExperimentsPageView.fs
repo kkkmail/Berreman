@@ -1,7 +1,7 @@
 /// The Experiments page: no table and no table buttons; the selected setup named in its header; the kit's experiments as
-/// dynamic buttons, the chosen one's setup, scan and bookkeeping under its row, edited in place; New experiment over the
-/// selected setup, asking first when the setup already has experiments; New experiments from a setup grid… (spec 0050
-/// S9.1; 0051 `.manual/007` Phase 6).
+/// dynamic buttons, as many to a line as fit, the chosen one's setup, scan and bookkeeping under the line it is on, edited
+/// in place; New experiment over the selected setup, asking first when the setup already has experiments; New
+/// experiments from a setup grid… (spec 0050 S9.1; 0051 `.manual/007` Phase 6, `.manual/010`).
 module OpticalConstructor.Ui.ExperimentsPageView
 
 open Avalonia
@@ -177,8 +177,9 @@ let private experimentDetailsRows (model : TableAndElementRotationModel) (experi
     @ [ PageControls.copyableText ConstructorUiId.experimentDetailsText (ControlCaption lines) [ SelectableTextBlock.margin (Thickness(0.0, 2.0, 0.0, 4.0)) ] ]
     @ experiment.correctionTrailRows
 
-/// The chosen experiment's edit in place: the editor over its own setup revision, then its role, session and notes, the
-/// re-point to another revision of its setup with the audit note, then Save and Cancel (spec 0051 `.manual/007` 6.3).
+/// The chosen experiment's edit in place: Save and Cancel in Edit's place, then the editor over its own setup revision,
+/// its role, session and notes, and the re-point to another revision of its setup with the audit note (spec 0051
+/// `.manual/007` 6.3, `.manual/010`).
 let private experimentEditRows
     (model : TableAndElementRotationModel)
     (experiment : Experiments.Experiment)
@@ -209,6 +210,7 @@ let private experimentEditRows
                 labelledField (ControlCaption "Audit note:") ConstructorUiId.dataCorrectionNoteField model.dataDraft.correctionNote (SetCorrectionNote >> dispatch)
             ]
     [
+        WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ] :> IView
         PageControls.copyableText ConstructorUiId.experimentDetailsText (model.experimentSetupLine experiment) []
         ExperimentControls.experimentEditorView model.experimentState (experimentHandlers model dispatch)
     ]
@@ -222,7 +224,6 @@ let private experimentEditRows
     ]
     @ repointBoxes
     @ experiment.correctionTrailRows
-    @ [ model.draftActions (ControlCaption "Save") dispatch ]
 
 /// "E3 and E7 already use setup X. Create another?" with OK, Cancel and Show (spec 0051 `.manual/007` 6.4, D8, D12).
 let private sameSetupRows (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
@@ -271,14 +272,11 @@ let experimentsPageView (model : TableAndElementRotationModel) (dispatch : Table
         | CreatingPageEntry, Some grid, _ ->
             [ (ControlCaption "New experiments from a setup grid").pageHeading; SetupGridView.setupGridView grid (setupGridHandlers dispatch) ]
         | CreatingPageEntry, None, Some active ->
-            [
-                (ControlCaption $"New experiment over {active.name.value}").pageHeading
-                ExperimentControls.experimentEditorView model.experimentState (experimentHandlers model dispatch)
-            ]
+            [ (ControlCaption $"New experiment over {active.name.value}").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch) ]
+            @ sameSetupRows model dispatch
+            @ [ ExperimentControls.experimentEditorView model.experimentState (experimentHandlers model dispatch) ]
             @ exportRows model dispatch
             @ [ labelledField (ControlCaption "Note for its name:") ConstructorUiId.recordNoteField model.recordNote (SetRecordNote >> dispatch) ]
-            @ sameSetupRows model dispatch
-            @ [ model.draftActions (ControlCaption "Create") dispatch ]
         | _ ->
             let newVerbs : IView list =
                 match model.kitWrites, model.pageMode, model.activeSetupOpt with
@@ -316,27 +314,19 @@ let experimentsPageView (model : TableAndElementRotationModel) (dispatch : Table
                         menu
                         (fun () -> dispatch (ChooseExperiment experiment.id))
                         [ ToggleButton.maxWidth 640.0 ]
-            let under (experiment : Experiments.Experiment) : IView list =
-                match model.chosenExperimentOpt with
-                | Some id when id = experiment.id ->
+            let under : IView list =
+                match model.chosenExperimentOpt |> Option.bind (fun id -> model.experimentCollection.experiments |> List.tryFind (fun experiment -> experiment.id = id)) with
+                | Some experiment ->
                     let key = ConstructorUiKey $"ChosenExperiment_{experiment.id.value}_{model.pageMode.uiKey.value}"
                     match model.pageMode, model.experimentEditOpt with
                     | EditingPageEntry, Some edit when edit.experimentId = experiment.id -> underEntry key (experimentEditRows model experiment edit dispatch)
                     | _ -> underEntry key (experimentDetailsRows model experiment dispatch)
-                | Some _
                 | None -> []
+            let markOf (experiment : Experiments.Experiment) : ChoiceMark =
+                if model.chosenExperimentOpt = Some experiment.id then ChosenChoice else UnchosenChoice
             let experiments : IView list =
                 match model.experimentCollection.experiments with
                 | [] -> [ (ControlCaption "This kit has no experiment yet.").pageLine ]
-                | held ->
-                    [
-                        StackPanel.create [
-                            yield! ConstructorUiId.experimentCollection.groupAttributes<StackPanel> ()
-                            StackPanel.orientation Orientation.Vertical
-                            StackPanel.margin (Thickness(0.0, 4.0, 0.0, 4.0))
-                            StackPanel.children (entryRows held row under)
-                        ]
-                        :> IView
-                    ]
+                | held -> [ entryFlow ConstructorUiId.experimentCollection (ControlCaption "Experiments") held row markOf under ]
             newVerbs @ experiments
     pageScroll ConstructorUiId.experimentsPagePanel (model.pageHeader dispatch @ context @ body)

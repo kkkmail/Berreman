@@ -18,7 +18,6 @@ open OpticalConstructor.Storage.CatalogueImportStore
 open OpticalConstructor.Tests
 open OpticalConstructor.Ui
 open OpticalConstructor.Ui.TableAndElementRotationView
-open OpticalConstructor.Ui.PageHelpTexts
 
 /// The automation contract on the main windows (spec 0051 `.manual/003` 1.4). `ScrollExtentTests` applies the same
 /// contract to every window it builds; these facts keep the main ones in the fast `ui-smoke` set.
@@ -80,10 +79,11 @@ module AutomationContractTests =
         assertMeetsContract "Main/Experiments (chosen)" (fun () -> ScrollExtentTests.constructorWindow (ScrollExtentTests.filledExperiments ()))
         assertMeetsContract "Main/Experiments (creating)" (fun () -> ScrollExtentTests.constructorWindow (ScrollExtentTests.creatingExperiment ()))
 
-    /// Spec 0051 `.manual/007` 1.6: every page of either constructor meets the contract and carries its Help panel.
+    /// Spec 0051 `.manual/007` 1.6, `.manual/010`: every page of either constructor meets the contract, and the `?` at the
+    /// right of its page row asks for that page's help.
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
-    let ``every page of both constructors meets the contract and carries its help`` () : unit =
+    let ``every page of both constructors meets the contract and its ? asks for the page's help`` () : unit =
         let materials, samples, categories, library = ScrollExtentTests.stores ()
         let forward = ScrollExtentTests.filledExperiments ()
         let inverse =
@@ -96,18 +96,17 @@ module AutomationContractTests =
             }
         for model, modeName in [ forward, "Main"; inverse, "Inverse" ] do
             for step in ConstructorFlowStep.stepsOf model.constructorMode do
-                let onPage = model |> updateTableAndElementRotation (ShowFlowStep step)
+                let asked = ResizeArray<HelpTopic>()
+                let shown = model |> updateTableAndElementRotation (ShowFlowStep step)
+                let onPage = { shown with kitShell = { shown.kitShell with openHelp = asked.Add } }
                 assertMeetsContract $"{modeName}/{step.caption.value}" (fun () -> ScrollExtentTests.constructorWindow onPage)
                 HeadlessSession.run (fun () ->
                     let window = ScrollExtentTests.constructorWindow onPage
                     window.Show()
                     Dispatcher.UIThread.RunJobs()
                     try
-                        let help = ConstructorUiId.pageHelpPanel step.caption.uiKey
-                        match UiDriver.tryFindControl window help.value with
-                        | Some _ -> ()
-                        | None -> Assert.Fail $"{step.caption.value} must carry {help.value}"
-                        Assert.NotEmpty(step.help.paragraphs)
+                        UiDriver.ById.invoke window ConstructorUiId.helpButton
+                        Assert.Equal<HelpTopic list>([ step.helpTopic ], List.ofSeq asked)
                     finally window.Close())
 
     [<Fact>]
