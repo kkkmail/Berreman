@@ -1,0 +1,16 @@
+Here are the comments. The individual setups were placed with as many setups as could fit on each line. Now you placed them vertically 
+one by one. This is NOT readable for large collections of setups, like optics-mueller. They must still be placed as before. The edit 
+block opens under the line in which a selected setup appears. Selected setup, e.g. ` CPL-(QZ#0-LR#0)-LP`, then it has a line ` Source: 
+Laser · Prep 1: CPL1 · Obj 1: QZ @ 0° · Obj 2: LR @ 0° · Analyzer 1: LP2 · Detector 1: Phone`[Edit] [Copy]` (CORRECT). But then it 
+repeats `Source: Laser, ...` in a listbox-like structure. This is duplicated useless information because all elements are selectable 
+on the table. Remove this block. The selected element text, e.g. `Selected: TABLE   R1 5°   R2 340°   R3 5°   zoom 2.23×`. must stay. 
+Mouse wheel scrolls the window down. When the mouse pointer due to scroll gets on the table it starts zooming the table instead. Remove 
+mouse wheel as a table zoom and keep only CTRL+ WHEEL as table zoom. Save and Cancel appear at the bottom (under the table). This is 
+fucked up. You have the top line, e.g. ` CPL-(QZ#0-LR#0)-LP`, then it has a line ` Source: Laser · Prep 1: CPL1 · Obj 1: QZ @ 0° · 
+Obj 2: LR @ 0° · Analyzer 1: LP2 · Detector 1: Phone`[Edit] [Copy]`. It must just change into ` CPL-(QZ#0-LR#0)-LP`, then it has a line 
+`Source: Laser · Prep 1: CPL1 · Obj 1: QZ @ 0° · Obj 2: LR @ 0° · Analyzer 1: LP2 · Detector 1: Phone`[Save] [Cancel] [Copy]` and that’s 
+all. Help button – ALL screens. How the fuck did you managed to come up with such a fucked up design. A help button (just `?`) MUST be 
+placed in the top button line where `[Items] [Setups] ...` are and be right aligned. Clicking on `?` should open the help in a popup 
+window so that the user could read the help AND follow it at the same time. Look how help is done in STL VNC and reuse that logic. 
+Experiments. Make them fit as many on the line as with setups. Place button Main / Inverse as the first button in the row. Data page – GOOD. 
+NO COMMENTS. Unknowns. Save / Cancel appear at the bottom but they must appear instead of Edit (at the top).
