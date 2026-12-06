@@ -1,13 +1,13 @@
 {
   "categoryOpt": null,
-  "contentHash": "45ed4a53da235aa20657675c0685967248a6c283a16e4ea21731b874996d0cf0",
+  "contentHash": "3745068cc860b4cb7eb7c2fc1ebdebe895ce103f1dab814f954eb83a2f8dcc65",
   "descriptionOpt": null,
-  "id": "ffa07a4d-1fd4-4e71-83e9-d15f5dfa25b6",
-  "name": "Intensity detector",
+  "id": "5d7e9f1a-4b6c-7d8e-bf0a-2b3c4d5e6f70",
+  "name": "Crystal",
   "payload": {
-    "Case": "DetectorPayload",
+    "Case": "CategoryPayload",
     "Fields": [
-      "Intensity"
+      "SelectableOnCreate"
     ]
   },
   "provenance": {
@@ -17,7 +17,7 @@
     ]
   },
   "schema": {
-    "kind": 5,
+    "kind": 6,
     "version": 1
   },
   "version": 1

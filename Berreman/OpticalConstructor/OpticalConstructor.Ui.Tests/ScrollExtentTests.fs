@@ -137,7 +137,7 @@ module internal StudyPublishViewFixture =
                 dial = FixedMounting
             }
         let added = model |> TestAppScope.withStudyMaterial |> updateTableAndElementRotation (AddItem draft)
-        Assert.Equal<ControlCaption option>(None, added.kitStatus)
+        Assert.Equal<ControlCaption option>(None, added.kitRefusalOpt)
         let material = List.exactlyOne (List.exactlyOne added.kitStudies).materials
         let n1 = ParameterName "n1"
         let materialParameter = material.parameters |> List.find (fun parameter -> parameter.name = n1)
@@ -162,7 +162,7 @@ module internal StudyPublishViewFixture =
         added
         |> updateTableAndElementRotation ReloadKitChanges
         |> updateTableAndElementRotation (SelectFitRun run.name)
-        |> updateTableAndElementRotation (ShowFlowStep PublishFlowStep)
+        |> updateTableAndElementRotation (ShowFlowStep KitFlowStep)
 
 // Spec 0050 S13.1: this file compiles before MaterialSourcesWindowTests, so the reachability fact and that class build
 // the Online sources window over one import context.
@@ -210,7 +210,7 @@ module internal MaterialSourcesWindowFixture =
 /// control the window shows can be scrolled so that BOTH its top-left and its bottom-right corner are on
 /// screen — nothing is ever clipped out of reach. Plus the two rules that make the law hold on a real
 /// screen: a window never opens larger than its screen's working area (`WindowFit`), and a plain wheel over
-/// the Main table scrolls the page until the table is fully in view (`wheelTarget`).
+/// a setup's table scrolls the page, Ctrl with it zooming the table (`wheelTarget`, spec 0051 `.manual/010`).
 module ScrollExtentTests =
 
     /// The small-screen client sizes the law is checked at.
@@ -270,10 +270,51 @@ module ScrollExtentTests =
                     Dispatcher.UIThread.RunJobs()
                 match onScreen window c p with
                 | true -> None
-                | false -> Some $"%s{corner} of %s{labelOf c} %A{c.Bounds}"))
+                | false ->
+                    // The scrollers it lies in, so a failure says which one cannot bring it on screen.
+                    let scrollers =
+                        c.GetVisualAncestors()
+                        |> Seq.choose (function
+                            | :? ScrollViewer as viewer ->
+                                Some $"viewport %.0f{viewer.Viewport.Width}×%.0f{viewer.Viewport.Height} extent %.0f{viewer.Extent.Width}×%.0f{viewer.Extent.Height} offset %.0f{viewer.Offset.X},%.0f{viewer.Offset.Y}"
+                            | _ -> None)
+                        |> String.concat " < "
+                    Some $"%s{corner} of %s{labelOf c} %A{c.Bounds} in %s{scrollers}"))
 
-    /// Assert the law for a freshly built window at every small-screen size.
-    let private assertReachable (name : string) (makeWindow : unit -> Window) : unit =
+    /// Assert the law for a freshly built window at every small-screen size, and the automation contract on it
+    /// (spec 0051 `.manual/003` 1.4: every window this file builds is the contract's catalogue too).
+    /// The window's page scrollers, those inside no other, whose content is wider than their view: at 1000 × 540 only an
+    /// inner scroller, a grid's or a matrix's own, may scroll sideways (spec 0051 `.manual/003` 4.3).
+    let private widerPages (window : Window) : string list =
+        // A control's own template scroller (a text box's) scrolls its own content, never the page.
+        // A named inner scroller (`…Scroller`) is a grid's own, which the window holds beside its page.
+        let isPage (viewer : ScrollViewer) : bool =
+            isNull viewer.TemplatedParent
+            && not ((UiDriver.idOf viewer |> string).EndsWith "Scroller")
+            && not (viewer.GetVisualAncestors() |> Seq.exists (fun ancestor -> ancestor :? ScrollViewer))
+        // The widest of the page's controls, named, so a failure says what to wrap.
+        let widest (viewer : ScrollViewer) : string =
+            viewer.GetVisualDescendants()
+            |> Seq.choose (function
+                | :? Control as control when control.IsEffectivelyVisible ->
+                    control.TranslatePoint(Point(control.Bounds.Width, 0.0), viewer)
+                    |> Option.ofNullable
+                    |> Option.map (fun right -> right.X, control)
+                | _ -> None)
+            |> Seq.filter (fun (right, _) -> right > viewer.Viewport.Width + 1.0)
+            |> Seq.sortBy (fun (_, control) -> -(control.GetVisualAncestors() |> Seq.length))
+            |> Seq.truncate 2
+            |> Seq.map (fun (right, control) -> $"{labelOf control} to %.0f{right}")
+            |> String.concat ", "
+        window.GetVisualDescendants()
+        |> Seq.choose (function
+            | :? ScrollViewer as viewer when isPage viewer -> Some viewer
+            | _ -> None)
+        |> Seq.filter (fun viewer -> viewer.IsEffectivelyVisible && viewer.Extent.Width > viewer.Viewport.Width + 1.0)
+        |> Seq.map (fun viewer -> $"page '{UiDriver.idOf viewer}' %.0f{viewer.Extent.Width} wide in %.0f{viewer.Viewport.Width}: {widest viewer}")
+        |> List.ofSeq
+
+    let internal assertReachable (name : string) (makeWindow : unit -> Window) : unit =
         HeadlessSession.run (fun () ->
             for w, h in smallScreens do
                 let window = makeWindow ()
@@ -281,18 +322,28 @@ module ScrollExtentTests =
                 window.Height <- h
                 window.Show()
                 Dispatcher.UIThread.RunJobs()
-                let found = try unreachable window finally window.Close()
+                let found, breaches, wider =
+                    try unreachable window, AutomationContract.violations window, (if w >= 1000.0 then widerPages window else [])
+                    finally window.Close()
                 let firstFew = found |> List.truncate 8 |> String.concat "; "
-                Assert.True(List.isEmpty found, $"%s{name} at %g{w}×%g{h}: %d{List.length found} unreachable — %s{firstFew}"))
+                Assert.True(List.isEmpty found, $"%s{name} at %g{w}×%g{h}: %d{List.length found} unreachable — %s{firstFew}")
+                Assert.True(List.isEmpty wider, $"""%s{name} at %g{w}×%g{h}: wider than its window — {String.concat "; " wider}""")
+                let firstBreaches = breaches |> List.truncate 12 |> String.concat "; "
+                Assert.True(List.isEmpty breaches, $"%s{name}: %d{List.length breaches} automation-contract breaches — %s{firstBreaches}"))
 
-    let private stores () : MaterialProxy * SampleProxy * CategoryProxy * LibraryProxy =
+    let internal stores () : MaterialProxy * SampleProxy * CategoryProxy * LibraryProxy =
         let samples = BuiltinCatalogue.sampleStore ()
         let materials = BuiltinCatalogue.materialStore (samplesReferencing samples)
         let categories = BuiltinCatalogue.categoryStore (materialsReferencingCategory materials)
         materials, samples, categories, Library.liveLibrary (BuiltinCatalogue.library ()) samples (SourceProxy.createInMemory ())
 
-    /// Hosts `view` over `model0` in a FuncUI window: the workbench's `mainView`, or the kit window over it.
-    let private viewWindow
+    /// Which of its states the Data page's reachability fact shows (spec 0051 `.manual/007` 7.2, 7.5).
+    type internal DataPageState =
+        | ReviewInEdit
+        | SplitInCreating
+
+    /// Hosts `view` over `model0` in a FuncUI window: the workbench's `UiDriver.editableTableView`, or the kit window over it.
+    let internal viewWindow
         (view : TableAndElementRotationModel -> (TableAndElementRotationMsg -> unit) -> Avalonia.FuncUI.Types.IView)
         (model0 : TableAndElementRotationModel)
         : Window =
@@ -300,14 +351,45 @@ module ScrollExtentTests =
         Program.mkSimple (fun () -> model0) updateTableAndElementRotation view |> Program.withHost window |> Program.run
         window :> Window
 
-    let private constructorWindow (model0 : TableAndElementRotationModel) : Window = viewWindow mainView model0
+    /// The kit window's content over `model0`: the page row and the page it shows (spec 0051 `.manual/007` 2.1).
+    let internal constructorWindow (model0 : TableAndElementRotationModel) : Window = viewWindow KitWindowView.kitWindowView model0
 
-    /// Main with a polarizer whose R1 run is collected AND being edited — the tallest Experiments bay (editor,
-    /// chart, description, collection row, export, collection builder) above the table.
-    let private filledExperiments () : TableAndElementRotationModel =
-        let m = SceneTestFixture.mainScene () |> updateTableAndElementRotation (AddElement Placement.LinearPolarizer)
+    /// `model` with its table created as the kit's setup "Bench", chosen, on the Setups page (spec 0051 `.manual/007` 5.1).
+    let internal onBenchSetup (model : TableAndElementRotationModel) : TableAndElementRotationModel =
+        let created =
+            model
+            |> updateTableAndElementRotation (SetSetupName (ControlCaption "Bench"))
+            |> updateTableAndElementRotation CreateSetup
+            |> updateTableAndElementRotation (ShowFlowStep SetupsFlowStep)
+        match created.activeSetupOpt with
+        | Some _ -> created
+        | None -> failwith "the table must be created as the kit's setup"
+
+    /// Main with a polarizer whose R1 run is collected over the setup "Bench" and chosen on the Experiments page, its
+    /// chart and details open under it.
+    let internal filledExperiments () : TableAndElementRotationModel =
+        let m = SceneTestFixture.mainScene () |> updateTableAndElementRotation (AddElement Placement.LinearPolarizer) |> onBenchSetup
         let pid = (List.item 2 m.elements).id
-        m |> updateTableAndElementRotation (ExpChooseElement pid) |> updateTableAndElementRotation ExpCommit |> updateTableAndElementRotation (ExpChooseElement pid) |> updateTableAndElementRotation (SelectBay BayNames.experiments)
+        let committed =
+            m
+            |> updateTableAndElementRotation (ShowFlowStep ExperimentsFlowStep)
+            |> updateTableAndElementRotation (ExpChooseElement pid)
+            |> updateTableAndElementRotation ExpCommit
+        committed |> updateTableAndElementRotation (ChooseExperiment (List.head committed.experimentCollection.experiments).id)
+
+    /// `filledExperiments` creating a second experiment of the polarizer: the editor, its scan and its chart (spec 0051
+    /// `.manual/007` 6.4).
+    let internal creatingExperiment () : TableAndElementRotationModel =
+        let filled = filledExperiments ()
+        filled
+        |> updateTableAndElementRotation (ChooseExperiment (List.head filled.experimentCollection.experiments).id)
+        |> updateTableAndElementRotation BeginPageCreate
+        |> updateTableAndElementRotation (ExpChooseElement (List.item 2 filled.elements).id)
+
+    /// `filledExperiments`' setup open for Edit on the Setups page: the ribbon, the slot chips and the table (spec 0051
+    /// `.manual/007` 5.4).
+    let internal editingSetup () : TableAndElementRotationModel =
+        filledExperiments () |> updateTableAndElementRotation (ShowFlowStep SetupsFlowStep) |> updateTableAndElementRotation BeginPageEdit
 
     // ------------------------------ the law, window by window ------------------------------
 
@@ -315,8 +397,10 @@ module ScrollExtentTests =
     [<Trait("Category", "ui-smoke")>]
     let ``Main: every bay leaves the whole page reachable — the table below a tall bay included`` () =
         for bay in BayNames.allBayNames do
-            assertReachable $"Main/%s{bay.value}" (fun () -> constructorWindow ({ SceneTestFixture.mainScene () with selection = ElementSelected (SceneElementIndex 0) } |> updateTableAndElementRotation (SelectBay bay)))
-        assertReachable "Main/Experiments (collected + chart)" (fun () -> constructorWindow (filledExperiments ()))
+            assertReachable $"Main/%s{bay.value}" (fun () ->
+                constructorWindow ({ editingSetup () with selection = ElementSelected (SceneElementIndex 0) } |> updateTableAndElementRotation (SelectBay bay)))
+        assertReachable "Main/Experiments (chosen + chart)" (fun () -> constructorWindow (filledExperiments ()))
+        assertReachable "Main/Experiments (creating)" (fun () -> constructorWindow (creatingExperiment ()))
 
     /// Spec 0050 S8.4: the grid panel docks between the slot bar and the table, so the page grows by it.
     [<Fact>]
@@ -326,22 +410,28 @@ module ScrollExtentTests =
             let polarizer = (List.item 2 filled.elements).id
             let withAngle (model : TableAndElementRotationModel) (degrees : float) : TableAndElementRotationModel =
                 model |> updateTableAndElementRotation (AddSetupGridAngle (polarizer, BarDegrees degrees))
-            constructorWindow ([ 0.0; 45.0; 90.0 ] |> List.fold withAngle (filled |> updateTableAndElementRotation OpenSetupGrid)))
+            constructorWindow ([ 0.0; 45.0; 90.0 ] |> List.fold withAngle (filled |> updateTableAndElementRotation BeginExperimentGrid)))
 
     [<Fact>]
     let ``Inverse: the Experiments bay leaves everything reachable`` () =
         let materials, samples, categories, library = stores ()
         assertReachable "Inverse/Experiments" (fun () ->
-            let collection = (filledExperiments ()).experimentCollection
-            // Spec 0050 S9.1: E1 loaded, its axis held, so the role row, the session and notes fields and a scan line show.
+            let filled = filledExperiments ()
+            // Spec 0050 S9.1; spec 0051 `.manual/007` 6.3: E1 in Edit, its axis held, so the role row, the session and
+            // notes fields and a scan line show.
             let loaded =
-                { SceneTestFixture.inverseScene library (Experiments.createInMemoryExperiments ()) materials samples categories with
-                    ribbon = BayNames.experiments
-                    experimentCollection = collection }
-                |> updateTableAndElementRotation (ExpEdit (List.head collection.experiments).id)
+                {
+                    SceneTestFixture.inverseScene library (Experiments.createInMemoryExperiments ()) materials samples categories with
+                        flowStep = ExperimentsFlowStep
+                        kitSetups = filled.kitSetups
+                        activeSetupOpt = filled.activeSetupOpt
+                        elements = filled.elements
+                        experimentCollection = filled.experimentCollection
+                }
+                |> updateTableAndElementRotation (ChooseExperiment (List.head filled.experimentCollection.experiments).id)
+                |> updateTableAndElementRotation BeginPageEdit
                 |> updateTableAndElementRotation ExpAddScanAxis
-            Assert.Equal(ControlOffered, loaded.experimentState.bookkeepingAvailability)
-            Assert.Equal(7, List.length loaded.experimentState.roleOptions)
+            Assert.Equal<PageMode>(EditingPageEntry, loaded.pageMode)
             Assert.Single(loaded.experimentState.scanLines) |> ignore
             constructorWindow loaded)
 
@@ -413,6 +503,7 @@ module ScrollExtentTests =
             readPickedFile = readPickedFile
             kitProfiles = []
             defaultProfile = ImportProfileName.intensitySeries
+            defaultRows = AllDataRows
         }
 
     [<Fact>]
@@ -464,7 +555,7 @@ module ScrollExtentTests =
                 yLabel = ControlCaption "y"
                 title = ControlCaption "t"
                 description = ControlCaption "d"
-                xAxisKind = ExperimentChart.AngularXAxis
+                xAxisKind = ExperimentChart.IncidenceXAxis
             }
         assertReachable "Chart" (fun () -> ChartWindow(chart))
 
@@ -483,6 +574,7 @@ module ScrollExtentTests =
                     match index % 7 with
                     | 0 -> StarredKit
                     | _ -> UnstarredKit
+                lastSetupOpt = None
             }
         let indices = [ 1 .. 40 ]
         let present = indices |> List.filter (fun index -> index % 5 <> 0) |> List.map folderOf
@@ -503,7 +595,7 @@ module ScrollExtentTests =
     /// longest and Show in Explorer is offered, a running send, an open copy source of forty experiments, all chosen,
     /// whose twenty items each have a row offering Add and the kit's three items, three files offered for reload and a
     /// status (spec 0050 S5.3, S6, S7.2).
-    let private tallestKitBar () : TableAndElementRotationModel =
+    let internal tallestKitBar () : TableAndElementRotationModel =
         let filled = filledExperiments ()
         let readOnlyKit =
             {
@@ -557,6 +649,7 @@ module ScrollExtentTests =
                 items = sourceItems
                 setups = filled.kitSetups
                 itemRows = sourceItems |> List.mapi rowOf
+                sourceItemModels = filled.itemModels
             }
         let handle : KitArchiveJobHandle =
             {
@@ -574,8 +667,8 @@ module ScrollExtentTests =
                 kitSend = (filled.kitSend.started handle).progressed (progress.jobProgress (JobRunner.JobElapsed System.TimeSpan.Zero))
                 kitCopyOpt = Some copySource
                 kitItems = kitItems
-                kitChanges =[ FileName ".kit-json"; FileName "E1.experiment-json"; FileName "E2.experiment-json" ]
-                kitStatus = Some (ControlCaption "The kit is open read-only: nothing is saved.")
+                kitChanges =[ FileName ".optics-kit"; FileName "E1.experiment-json"; FileName "E2.experiment-json" ]
+                kitStatus = Some (KitStatusRefused (ControlCaption "The kit is open read-only: nothing is saved."))
         }
 
     [<Fact>]
@@ -584,7 +677,7 @@ module ScrollExtentTests =
 
     /// The kit window on its Items step: three circular polarizers added through `AddItem`, the second selected with
     /// its first parameter's editor open as unknown, and the add form open (spec 0050 S7.2).
-    let private itemsStepKitWindow () : Window =
+    let internal itemsStepKitWindow () : Window =
         let update (msg : TableAndElementRotationMsg) (model : TableAndElementRotationModel) : TableAndElementRotationModel =
             updateTableAndElementRotation msg model
         let circular : ItemModelChoice =
@@ -632,6 +725,12 @@ module ScrollExtentTests =
             let edited =
                 model
                 |> updateTableAndElementRotation (ShowFlowStep UnknownsFlowStep)
+                |> fun onPage ->
+                    match onPage.selectedStudyOpt with
+                    | Some _ -> onPage
+                    | None -> onPage |> updateTableAndElementRotation (SelectStudy (List.head onPage.kitStudies).name)
+                // Spec 0051 `.manual/007` 8.2: the parameter editor is the study's Edit.
+                |> updateTableAndElementRotation BeginPageEdit
                 |> updateTableAndElementRotation (EditStudyParameter reference)
             match edited.parameterEditOpt with
             | Some draft -> Assert.Equal<StudyParameterRef>(reference, draft.parameter)
@@ -641,10 +740,11 @@ module ScrollExtentTests =
             window.Opened.Add(fun _ ->
                 Dispatcher.UIThread.RunJobs()
                 let scrollSubjects = subjects window
+                // The session table is a gridded table: the id is on its frame, which holds its grid.
                 let grid =
                     Assert.Single<Control>(scrollSubjects, fun control ->
                         AutomationProperties.GetAutomationId control = ConstructorUiId.studySessionGrid.value)
-                    |> Assert.IsType<Grid>
+                UiDriver.gridIn grid |> ignore
                 let session = OpticalConstructor.Domain.Experiments.SessionName "Session 1"
                 let gainId = ConstructorUiId.studySessionGainChoice session
                 let gain =
@@ -669,7 +769,7 @@ module ScrollExtentTests =
                 let run = StudyFitViewFixture.fitViewRunOf study stamp
                 model.kit.proxy.writeFitRun run |> SceneTestFixture.kitSuccess
             let loaded = model |> updateTableAndElementRotation ReloadKitChanges
-            Assert.Equal<ControlCaption option>(None, loaded.kitStatus)
+            Assert.Equal<ControlCaption option>(None, loaded.kitRefusalOpt)
             Assert.Equal(3, loaded.studyFitRuns.Length)
             let mutable started = false
             let host : StudyFitJobHost =
@@ -692,7 +792,7 @@ module ScrollExtentTests =
                 {
                     study = study.name
                     stage = JointStage
-                    calibrationUse = ready.studySurface.calibrationUse
+                    calibrationUse = study.settings.calibrationUse
                 }
             let progress : JobProgress =
                 {
@@ -816,7 +916,7 @@ module ScrollExtentTests =
                 |> updateTableAndElementRotation ReloadKitChanges
                 |> updateTableAndElementRotation (ShowFlowStep ResultsFlowStep)
                 |> updateTableAndElementRotation (ShowResultsTab CorrelationResultsTab)
-            Assert.Equal<ControlCaption option>(None, shown.kitStatus)
+            Assert.Equal<ControlCaption option>(None, shown.kitRefusalOpt)
             Assert.Equal<FitRun option>(Some run, shown.selectedFitRunOpt)
             let window = viewWindow KitWindowView.kitWindowView shown
             window.Closed.Add(fun _ -> model.kit.close () |> SceneTestFixture.kitSuccess)
@@ -845,11 +945,11 @@ module ScrollExtentTests =
 
     /// Spec 0050 S9.3: the Inverse kit window on its Data step over the matrix of three experiments, copies of the collected
     /// one of `filledExperiments` over its setup: the first reviewed, three points with one excluded and one setup
-    /// correction, under a pending split of three groups.
+    /// correction, in its Edit; or a pending split of three groups as the page's Creating.
     [<Fact>]
     let ``the kit window's Data step leaves everything reachable`` () : unit =
         let materials, samples, categories, library = stores ()
-        let dataStepWindow () : Window =
+        let dataStepWindow (shownState : DataPageState) : Window =
             let filled = filledExperiments ()
             let collection = filled.experimentCollection
             let collected = List.head collection.experiments
@@ -933,19 +1033,27 @@ module ScrollExtentTests =
                     experimentCollection = { collection with experiments = experiments }
                     kitSetups = filled.kitSetups
                     kitItems = filled.kitItems
-                    reviewedDataOpt = Some { experimentId = reviewed.id; points = Ok points }
-                    dataSplitOpt = Some split }
+                    reviewedDataOpt = Some { experimentId = reviewed.id; points = Ok points } }
                 |> updateTableAndElementRotation (ShowFlowStep DataFlowStep)
             Assert.Equal<ConstructorFlowStep>(DataFlowStep, model.flowStep)
             Assert.NotEmpty(model.experimentCollection.experiments)
             let matrix = ExperimentMatrices.ExperimentMatrix.ofExperiments model.experimentCollection.experiments model.kitSetups model.kitItems
             Assert.Empty(matrix.unplaced)
             Assert.Equal(3, matrix.cells |> List.sumBy (fun cell -> cell.experiments.Length))
-            viewWindow KitWindowView.kitWindowView model
-        assertReachable "KitWindowData" dataStepWindow
-        // The window shows what the law is held over: the matrix's three entries, the split and the corrected review.
-        HeadlessSession.run (fun () ->
-            let window = dataStepWindow ()
+            // Spec 0051 `.manual/007` 7.2, 7.5: the reviewed experiment's Edit, or a held split as the page's Creating.
+            match shownState with
+            | ReviewInEdit ->
+                let editing = model |> updateTableAndElementRotation BeginPageEdit
+                Assert.Equal<PageMode>(EditingPageEntry, editing.pageMode)
+                viewWindow KitWindowView.kitWindowView editing
+            | SplitInCreating -> viewWindow KitWindowView.kitWindowView { model with dataSplitOpt = Some split; pageMode = CreatingPageEntry }
+        assertReachable "KitWindowDataEdit" (fun () -> dataStepWindow ReviewInEdit)
+        assertReachable "KitWindowDataSplit" (fun () -> dataStepWindow SplitInCreating)
+        // The windows show what the law is held over: the matrix's three entries and the corrected review in Edit, and the
+        // split.
+        let shownIn (state : DataPageState) (expected : ConstructorUiId list) : unit =
+          HeadlessSession.run (fun () ->
+            let window = dataStepWindow state
             window.Width <- 800.0
             window.Height <- 600.0
             window.Show()
@@ -955,16 +1063,17 @@ module ScrollExtentTests =
                     window.GetVisualDescendants()
                     |> Seq.choose (function :? Control as control -> Option.ofObj (AutomationProperties.GetAutomationId control) | _ -> None)
                     |> Set.ofSeq
-                let expected =
-                    [ ConstructorUiId.experimentMatrix; ConstructorUiId.dataSplitKeyColumn; ConstructorUiId.dataReviewPanel; ConstructorUiId.dataCorrectionTrail ]
-                    @ ([ 1 .. 3 ] |> List.map (Experiments.ExperimentId >> ConstructorUiId.experimentMatrixEntry))
-                    @ ([ 1 .. 3 ] |> List.map (MappedPointNumber >> ConstructorUiId.dataPointRow))
-                    @ [ ConstructorUiId.dataIncludePointButton (MappedPointNumber 2) ]
-                    @ ([ "E1"; "K2"; "K3" ] |> List.map (DataRowKey >> ConstructorUiId.dataSplitGroupRow))
                 for id in expected do
                     Assert.True(Set.contains id.value shown, $"{id.value} must show in the Data step")
             finally
                 window.Close())
+        shownIn ReviewInEdit (
+            [ ConstructorUiId.experimentMatrix; ConstructorUiId.dataReviewPanel ]
+            @ ([ 1 .. 3 ] |> List.map (Experiments.ExperimentId >> ConstructorUiId.experimentMatrixEntry))
+            @ ([ 1 .. 3 ] |> List.map (MappedPointNumber >> ConstructorUiId.dataPointRow))
+            @ [ ConstructorUiId.dataIncludePointButton (MappedPointNumber 2) ])
+        shownIn SplitInCreating (
+            ConstructorUiId.dataSplitKeyColumn :: ([ "E1"; "K2"; "K3" ] |> List.map (DataRowKey >> ConstructorUiId.dataSplitGroupRow)))
 
     [<Fact>]
     let ``the Data locations window leaves everything reachable`` () : unit =
@@ -975,6 +1084,41 @@ module ScrollExtentTests =
     let ``the Online sources window leaves everything reachable`` () : unit =
         assertReachable "OnlineSources" (fun () ->
             MaterialSourcesWindow(MaterialSourcesWindowFixture.importsOffering [ MaterialSourcesWindowFixture.siliconSource () ], ignore))
+
+    /// Spec 0051 `.manual/007` 1.5, 9.2, 4.3: the Options, Guide and library chooser windows.
+    [<Fact>]
+    let ``the Options window leaves everything reachable`` () : unit =
+        let proxy : OptionsView.OptionsProxy =
+            {
+                loadDelay = fun () -> UserEnvironment.ToolTipDelay 1000
+                saveDelay = fun _ -> Ok ()
+                applyDelay = ignore
+            }
+        assertReachable "Options" (fun () -> OptionsWindow(proxy, HelpWindows(HelpProxy.create ())))
+
+    /// Spec 0051 `.manual/010`: every topic's help window, over the help files the build copies beside the tests.
+    [<Fact>]
+    let ``every help window leaves everything reachable`` () : unit =
+        for topic in HelpTopic.all do
+            assertReachable $"Help{topic.fileName}" (fun () -> HelpWindow((HelpProxy.create ()).documentOf topic))
+
+    [<Fact>]
+    let ``the Guide window leaves everything reachable`` () : unit =
+        for guide in [ GuideView.DirectProblemGuide; GuideView.InverseProblemGuide ] do
+            assertReachable $"Guide{guide.choiceUiId.value}" (fun () -> GuideWindow guide)
+
+    [<Fact>]
+    let ``the library chooser window leaves everything reachable`` () : unit =
+        assertReachable "ItemModelChooser" (fun () ->
+            let model = TestAppScope.studyKitIn (FolderName "ScrollExtentChooser") |> updateTableAndElementRotation OpenAddItemForm
+            let offers =
+                match model.addItemFormOpt with
+                | Some form -> form.offers
+                | None -> failwith "The add form must be open."
+            Assert.NotEmpty(offers)
+            let window = ItemModelChooserWindow { offers = offers; chosenOpt = None; onChosen = ignore }
+            window.Closed.Add(fun _ -> model.kit.close () |> SceneTestFixture.kitSuccess)
+            window)
 
     // ------------------------------ a window never opens larger than its screen ------------------------------
 
@@ -1016,54 +1160,63 @@ module ScrollExtentTests =
 
     // ------------------------------ the wheel over the Main table ------------------------------
 
+    /// Spec 0051 `.manual/010`: "Remove mouse wheel as a table zoom and keep only CTRL+ WHEEL as table zoom."
     [<Fact>]
-    let ``wheelTarget: the page scrolls first until the table is in view; a modifier is always the table's`` () =
-        let page (top : float) (offset : float) : PageScroll option =
-            Some { tableTop = PagePixels top; tableBottom = PagePixels (top + 560.0); viewportHeight = PagePixels 600.0; offset = PagePixels offset; maxOffset = PagePixels 400.0 }
-        Assert.Equal(WheelToPage, wheelTarget Set.empty (page 458.0 0.0) (WheelNotches -1))          // table cut off, page can go down
-        Assert.Equal(WheelToTable, wheelTarget Set.empty (page 20.0 400.0) (WheelNotches -1))        // table fully in view
-        Assert.Equal(WheelToTable, wheelTarget Set.empty (page 458.0 0.0) (WheelNotches 1))          // cut off, but the page is at its top
-        Assert.Equal(WheelToPage, wheelTarget Set.empty (page -200.0 300.0) (WheelNotches 1))        // cut off at the top, page can go up
-        Assert.Equal(WheelToTable, wheelTarget (Set.ofList [ ModCtrl ]) (page 458.0 0.0) (WheelNotches -1))
-        Assert.Equal(WheelToTable, wheelTarget (Set.ofList [ ModShift ]) (page 458.0 0.0) (WheelNotches -1))
-        Assert.Equal(WheelToTable, wheelTarget Set.empty None (WheelNotches -1))
-        // A table taller than the viewport is never fully in view: the page scrolls to its end, then the table zooms.
-        let tall = Some { tableTop = PagePixels -40.0; tableBottom = PagePixels 520.0; viewportHeight = PagePixels 480.0; offset = PagePixels 600.0; maxOffset = PagePixels 600.0 }
-        Assert.Equal(WheelToTable, wheelTarget Set.empty tall (WheelNotches -1))
+    let ``wheelTarget: a plain wheel is the page's; Ctrl zooms the table; the other modifiers act only on an editable table`` () =
+        let mods (held : WheelModifier list) : Set<WheelModifier> = Set.ofList held
+        for editability in [ EditableTable; ReadOnlyTable ] do
+            Assert.Equal(WheelToPage, wheelTarget editability Set.empty)
+            Assert.Equal(WheelToTable (mods [ ModCtrl ]), wheelTarget editability (mods [ ModCtrl ]))
+            Assert.Equal(ZoomTable, wheelAction (mods [ ModCtrl ]))
+        for held in [ [ ModShift ]; [ ModAlt ]; [ ModCtrl; ModShift ]; [ ModCtrl; ModAlt ]; [ ModCtrl; ModShift; ModAlt ] ] do
+            Assert.Equal(WheelToTable (mods held), wheelTarget EditableTable (mods held))
+            Assert.Equal(WheelToPage, wheelTarget ReadOnlyTable (mods held))
 
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
-    let ``wheeling down over the table scrolls the page until the whole table is visible, then zooms it`` () =
+    let ``a plain wheel over the table scrolls the page and never zooms it; Ctrl with the wheel zooms it and scrolls nothing`` () =
         HeadlessSession.run (fun () ->
-            let model0 = filledExperiments ()
+            let model0 = editingSetup ()
             let mutable latest = model0
             let window = HostWindow(Width = tableAndElementRotationCanvasWidth, Height = 600.0)
-            Program.mkSimple (fun () -> model0) (fun msg m -> let next = updateTableAndElementRotation msg m in latest <- next; next) mainView
+            Program.mkSimple (fun () -> model0) (fun msg m -> let next = updateTableAndElementRotation msg m in latest <- next; next) KitWindowView.kitWindowView
             |> Program.withHost window
             |> Program.run
             window.Show()
             Dispatcher.UIThread.RunJobs()
             try
-                let viewer = window.GetVisualDescendants() |> Seq.pick (function :? ScrollViewer as s when s.Name = ConstructorUiId.tableElementScrollViewer.value -> Some s | _ -> None)
-                let canvas = window.GetVisualDescendants() |> Seq.pick (function :? Canvas as c when c.Name = ConstructorUiId.tableElementCanvas.value -> Some c | _ -> None)
-                let tableBottomInWindow () : float =
-                    match canvas.TranslatePoint(Point(0.0, canvas.Bounds.Height), window) |> Option.ofNullable with
-                    | Some p -> p.Y
-                    | None -> infinity
-                Assert.True(tableBottomInWindow () > window.ClientSize.Height + 1.0, "precondition: the tall Experiments bay pushes the table's bottom off the window")
+                let viewer = window.GetVisualDescendants() |> Seq.pick (function :? ScrollViewer as s when UiDriver.hasId ConstructorUiId.tableElementScrollViewer.value s -> Some s | _ -> None)
+                let canvas = window.GetVisualDescendants() |> Seq.pick (function :? Canvas as c when UiDriver.hasId ConstructorUiId.tableElementCanvas.value c -> Some c | _ -> None)
+                // The middle of the table's part the page shows.
+                let overTable () : Point =
+                    match canvas.TranslatePoint(Point(canvas.Bounds.Width / 2.0, 0.0), window) |> Option.ofNullable,
+                          viewer.TranslatePoint(Point(0.0, 0.0), window) |> Option.ofNullable with
+                    | Some top, Some page ->
+                        let shownTop = max top.Y page.Y
+                        let shownBottom = min (top.Y + canvas.Bounds.Height) (page.Y + viewer.Viewport.Height)
+                        Point(top.X, (shownTop + shownBottom) / 2.0)
+                    | _ -> failwith "the table and the page must be in the window"
+                Assert.True(viewer.Extent.Height > viewer.Viewport.Height + 1.0, "precondition: the Setups page in Edit scrolls")
                 let zoom0 = latest.view.zoom.value
-                // Wheel over the visible strip of the table, near the window's bottom edge, until it stops scrolling.
+                // Down to the page's end with the pointer over the table: every notch scrolls, none zooms.
                 let mutable notches = 0
-                while tableBottomInWindow () > window.ClientSize.Height + 1.0 && notches < 200 do
-                    window.MouseWheel(Point(tableAndElementRotationCanvasWidth / 2.0, window.ClientSize.Height - 10.0), Vector(0.0, -1.0), RawInputModifiers.None)
+                while viewer.Offset.Y < viewer.Extent.Height - viewer.Viewport.Height - 0.5 && notches < 200 do
+                    let before = viewer.Offset.Y
+                    window.MouseWheel(overTable (), Vector(0.0, -1.0), RawInputModifiers.None)
                     Dispatcher.UIThread.RunJobs()
+                    Assert.True(viewer.Offset.Y > before, $"a plain notch over the table must scroll the page (offset %g{viewer.Offset.Y})")
                     notches <- notches + 1
-                Assert.True(tableBottomInWindow () <= window.ClientSize.Height + 1.0, $"the wheel never brought the table's bottom into view (offset %g{viewer.Offset.Y} of %g{viewer.Extent.Height - viewer.Viewport.Height})")
-                Assert.Equal(zoom0, latest.view.zoom.value)                                      // the table did not zoom meanwhile
-                // Now the table is in view: the next notch zooms it.
-                window.MouseWheel(Point(tableAndElementRotationCanvasWidth / 2.0, window.ClientSize.Height - 10.0), Vector(0.0, -1.0), RawInputModifiers.None)
+                Assert.Equal(zoom0, latest.view.zoom.value)
+                // At the end the plain wheel still never zooms.
+                window.MouseWheel(overTable (), Vector(0.0, -1.0), RawInputModifiers.None)
+                Dispatcher.UIThread.RunJobs()
+                Assert.Equal(zoom0, latest.view.zoom.value)
+                // Ctrl with the wheel zooms the table and leaves the page where it is.
+                let offset = viewer.Offset.Y
+                window.MouseWheel(overTable (), Vector(0.0, 1.0), RawInputModifiers.Control)
                 Dispatcher.UIThread.RunJobs()
                 Assert.NotEqual(zoom0, latest.view.zoom.value)
+                Assert.Equal(offset, viewer.Offset.Y)
             finally
                 window.Close())
 
@@ -1071,7 +1224,7 @@ module ScrollExtentTests =
 
     /// Spec 0050 S9.3: the Experiments bay's data-file section moved into the Inverse constructor's Data step.
     [<Fact>]
-    let ``the Main window opens on Add; the Attach data file section belongs to the Inverse window's Data step alone`` () =
+    let ``the Main window opens on Add; Attach data file belongs to an experiment's Edit on the Inverse window's Data page alone`` () =
         let materials, samples, categories, library = stores ()
         Assert.Equal(BayNames.add, (SceneTestFixture.mainScene ()).ribbon)
         Assert.Equal(BayNames.add, (SceneTestFixture.inverseScene library (Experiments.createInMemoryExperiments ()) materials samples categories).ribbon)
@@ -1085,16 +1238,23 @@ module ScrollExtentTests =
                 Dispatcher.UIThread.RunJobs()
                 try window.GetVisualDescendants() |> Seq.choose (function :? TextBlock as t -> Option.ofObj t.Text | _ -> None) |> List.ofSeq
                 finally window.Close()
-            let texts (model0 : TableAndElementRotationModel) : string list = textsOf mainView model0
+            let texts (model0 : TableAndElementRotationModel) : string list = textsOf KitWindowView.kitWindowView model0
             let forward = texts (filledExperiments ())
             Assert.DoesNotContain("Attach data file…", forward)
             Assert.DoesNotContain("Data files:", forward)
             let inverseModel =
-                let m = { SceneTestFixture.inverseScene library (Experiments.createInMemoryExperiments ()) materials samples categories with ribbon = BayNames.experiments }
+                let m = { SceneTestFixture.inverseScene library (Experiments.createInMemoryExperiments ()) materials samples categories with flowStep = ExperimentsFlowStep }
                 { m with experimentCollection = (filledExperiments ()).experimentCollection }
             let inverse = texts inverseModel
             Assert.DoesNotContain("Data files:", inverse)
             Assert.DoesNotContain("Attach data file…", inverse)
-            let dataStep = textsOf DataStepView.dataStepView inverseModel
-            Assert.Contains("Data files:", dataStep)
-            Assert.Contains("Attach data file…", dataStep))
+            // Spec 0051 `.manual/007` 7.2: the Data page splits a file, and an experiment's Edit there attaches one.
+            let onData = inverseModel |> updateTableAndElementRotation (ShowFlowStep DataFlowStep)
+            let dataStep = textsOf DataStepView.dataStepView onData
+            Assert.Contains("Split a file by key…", dataStep)
+            Assert.DoesNotContain("Attach data file…", dataStep)
+            let attaching =
+                onData
+                |> updateTableAndElementRotation (ChooseDataExperiment (List.head inverseModel.experimentCollection.experiments).id)
+                |> updateTableAndElementRotation BeginPageEdit
+            Assert.Contains("Attach data file…", textsOf DataStepView.dataStepView attaching))

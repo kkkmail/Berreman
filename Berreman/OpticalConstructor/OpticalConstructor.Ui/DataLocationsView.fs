@@ -135,7 +135,7 @@ let private dataLocationRowView (dispatch : DataLocationsMsg -> unit) (row : Dat
                     StackPanel.orientation Orientation.Horizontal
                     StackPanel.verticalAlignment VerticalAlignment.Center
                     StackPanel.children [
-                        MaterialsWindowView.verbButton (ConstructorUiId.dataLocationOpenFolderButton kind) (ControlCaption "Open folder") (fun () ->
+                        CommandControls.verbCommand (ConstructorUiId.dataLocationOpenFolderButton kind) (ControlCaption "Open folder") (fun () ->
                             dispatch (OpenDataLocationFolder kind))
                     ]
                 ]
@@ -150,8 +150,8 @@ let private dataLocationRowView (dispatch : DataLocationsMsg -> unit) (row : Dat
                     TextBlock.fontWeight FontWeight.SemiBold
                     TextBlock.text kind.caption.value
                 ]
-                TextBlock.create [
-                    (ConstructorUiId.dataLocationPathText kind).automationAttribute<TextBlock> ()
+                SelectableTextBlock.create [
+                    (ConstructorUiId.dataLocationPathText kind).automationAttribute<SelectableTextBlock> ()
                     TextBlock.textWrapping TextWrapping.Wrap
                     TextBlock.text row.path.value
                 ]
@@ -159,7 +159,7 @@ let private dataLocationRowView (dispatch : DataLocationsMsg -> unit) (row : Dat
         ]
 
     DockPanel.create [
-        rowId.automationAttribute<DockPanel> ()
+        yield! rowId.groupAttributes<DockPanel> ()
         DockPanel.margin (Thickness(0.0, 0.0, 0.0, 6.0))
         DockPanel.children (openFolder @ [ captionAndPath ])
     ]
@@ -174,8 +174,8 @@ let dataLocationsView (m : DataLocationsModel) (dispatch : DataLocationsMsg -> u
         match m.status with
         | Some status ->
             [
-                TextBlock.create [
-                    ConstructorUiId.dataLocationsStatusText.automationAttribute<TextBlock> ()
+                SelectableTextBlock.create [
+                    ConstructorUiId.dataLocationsStatusText.automationAttribute<SelectableTextBlock> ()
                     TextBlock.foreground (MaterialsWindowView.brush MaterialsWindowView.messageColor)
                     TextBlock.textWrapping TextWrapping.Wrap
                     TextBlock.text status.value

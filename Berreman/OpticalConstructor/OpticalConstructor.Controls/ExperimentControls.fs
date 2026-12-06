@@ -2,6 +2,7 @@ namespace OpticalConstructor.Controls
 
 open Avalonia
 open Avalonia.Controls
+open Avalonia.Controls.Primitives
 open Avalonia.Controls.Shapes
 open Avalonia.Input
 open Avalonia.Layout
@@ -17,7 +18,7 @@ open Avalonia.FuncUI.Types
 ///   3. the user picks what to CAPTURE (transmitted / reflected / both), sets the numeric range, and clicks
 ///      Add — which appends the experiment to a COLLECTION that persists. Existing experiments can be
 ///      Edited (re-adding updates in place, never duplicates) and Removed.
-/// This control is DOMAIN-FREE (matching `LibraryControls` / `RendererControls`): the host flattens the
+/// This control is DOMAIN-FREE (matching `RendererControls`): the host flattens the
 /// present elements into `SweepCandidate`s, the allowed variables into `VariableChoice`s, the collection
 /// into `ExperimentRow`s, pre-builds the inline chart series + labels + description, and injects the
 /// behaviour as a `Handlers` function record (the functional-proxy seam; tests pass stubs).
@@ -116,6 +117,10 @@ module ExperimentControls =
         | FixedSourceWaveLength of setting : BayNanometers
         | TunableSourceWaveLength of setting : BayNanometers * limits : SourceWaveLengthLimits
 
+    /// The degrees in one turn of a dial, the x range of a rotation chart's XY view (spec 0051 `.manual/004`).
+    [<Literal>]
+    let fullTurnDegrees = 360.0
+
     /// One point of a drawn series, in axis-display units.
     [<Softellect.Sys.NumericCarrier("an element of a chart series (R3, a sweep array): the plotted x and y of every point of the run, mapped to the screen in the inline chart's per-point loop")>]
     type ChartPoint =
@@ -138,41 +143,40 @@ module ExperimentControls =
             points : ChartPoint list
         }
 
+        /// This series of angles in degrees as a rotation chart's XY view draws it (spec 0051 `.manual/004`): an x outside
+        /// 0–360° is moved into it by whole turns, as a dial read through 0° or round several turns reads, and the points
+        /// are sorted by x, so the line joins neighbouring angles rather than successive captures. A reading at 0° or
+        /// 360° is one angle, drawn at the end its neighbouring captures lie towards: at 0° beside one under 180°, at
+        /// 360° beside one over it, at both when it has one of each, so a full turn spans the whole axis (`.manual/012`).
+        member this.inOneTurn : ChartSeries =
+            let turned =
+                this.points
+                |> List.map (fun point ->
+                    match point.x >= 0.0 && point.x <= fullTurnDegrees with
+                    | true -> point
+                    | false -> { point with x = point.x - fullTurnDegrees * floor (point.x / fullTurnDegrees) })
+            let atTurnEnd (point : ChartPoint) : bool = point.x = 0.0 || point.x = fullTurnDegrees
+            let placed =
+                turned
+                |> List.indexed
+                |> List.collect (fun (index, point) ->
+                    match atTurnEnd point with
+                    | false -> [ point ]
+                    | true ->
+                        let neighbours =
+                            [ index - 1; index + 1 ]
+                            |> List.choose (fun at -> List.tryItem at turned)
+                            |> List.filter (fun neighbour -> not (atTurnEnd neighbour))
+                        let below = neighbours |> List.exists (fun neighbour -> neighbour.x < fullTurnDegrees / 2.0)
+                        let above = neighbours |> List.exists (fun neighbour -> neighbour.x > fullTurnDegrees / 2.0)
+                        match below, above with
+                        | true, true -> [ { point with x = 0.0 }; { point with x = fullTurnDegrees } ]
+                        | true, false -> [ { point with x = 0.0 } ]
+                        | false, true -> [ { point with x = fullTurnDegrees } ]
+                        | false, false -> [ point ])
+            { this with points = placed |> List.sortBy (fun point -> point.x) }
+
     /// Whether an added experiment is the one loaded in the editor (its row is highlighted).
-    type ExperimentRowFocus =
-        | LoadedInEditor
-        | NotLoadedInEditor
-
-    /// One added experiment shown in the collection (the host flattens the domain `Experiment`s to these).
-    type ExperimentRow =
-        {
-            /// The experiment's stable id (the host maps it back to `ExperimentId`).
-            id : ConstructorUiKey
-            /// A human-readable one-line description of the experiment.
-            description : ControlCaption
-            /// The data badge's text, shown beside the description (spec 0050 S9.1).
-            badge : ControlCaption
-            focus : ExperimentRowFocus
-        }
-
-    /// Whether a role box is the loaded experiment's role (spec 0050 S9.1).
-    type ExperimentRoleMark =
-        | RoleChosen
-        | RoleNotChosen
-
-    /// One role box of the loaded experiment's role row (spec 0050 S9.1).
-    type ExperimentRoleOption =
-        {
-            key : ConstructorUiKey
-            caption : ControlCaption
-            mark : ExperimentRoleMark
-        }
-
-    /// Whether Add appends a new experiment or updates the one being edited (the button reads "Update").
-    type ExperimentEditorMode =
-        | EditorAddsNew
-        | EditorUpdatesExisting
-
     /// One end of the variation range, in the varied quantity's display unit (nm or °).
     type ExperimentRangeEnd =
         | ExperimentRangeEnd of float
@@ -248,18 +252,9 @@ module ExperimentControls =
             scanLines : ControlCaption list
             /// Whether Add variable and Add block are offered (spec 0050 S9.1).
             scanAvailability : ControlAvailability
-            /// Whether a collected experiment's Remove is offered (spec 0050 S5.3).
-            removalAvailability : ControlAvailability
-            editorMode : ExperimentEditorMode
-            /// The loaded experiment's role boxes, in the roles' order (spec 0050 S9.1).
-            roleOptions : ExperimentRoleOption list
-            /// The loaded experiment's session and notes as their fields show them (spec 0050 S9.1).
-            sessionText : ControlCaption
-            notesText : ControlCaption
-            /// Offered while an experiment is loaded in a writable kit: its role, session and notes show (spec 0050 S9.1).
-            bookkeepingAvailability : ControlAvailability
-            /// The added experiments (the persistent collection).
-            collection : ExperimentRow list
+            /// Why Add experiment, Add variable and Add block are withheld, or none while they are offered (spec 0051
+            /// `.manual/003` 3.6).
+            addReasonOpt : ControlCaption option
             /// The built-experiment readout, once the draft is complete.
             readout : ControlCaption option
             /// `ControlWithheld` when there are no elements to vary.
@@ -293,13 +288,7 @@ module ExperimentControls =
             addAvailability = ControlWithheld
             scanLines = []
             scanAvailability = ControlWithheld
-            removalAvailability = ControlOffered
-            editorMode = EditorAddsNew
-            roleOptions = []
-            sessionText = ControlCaption ""
-            notesText = ControlCaption ""
-            bookkeepingAvailability = ControlWithheld
-            collection = []
+            addReasonOpt = None
             readout = None
             availability = ControlWithheld
             series = []
@@ -324,25 +313,10 @@ module ExperimentControls =
             setRangePoints : ExperimentPointCount -> unit
             /// Spec 0046: set a tunable source's wavelength for the run.
             setSourceWaveLength : BayNanometers -> unit
-            /// Confirm the draft: Add a new experiment, or Update the one being edited.
-            addOrUpdate : unit -> unit
-            /// Start a brand-new experiment (clears the editor).
-            newExperiment : unit -> unit
             /// Add variable: the edited axis joins the draft's current block (spec 0050 S9.1).
             addScanAxis : unit -> unit
             /// Add block: the draft's current block closes and a new one starts (spec 0050 S9.1).
             addScanBlock : unit -> unit
-            /// The loaded experiment takes the role of that code, its session or its notes (spec 0050 S9.1).
-            setRole : ConstructorUiKey -> unit
-            setSession : ControlCaption -> unit
-            setNotes : ControlCaption -> unit
-            /// Load an experiment (by id) into the editor for editing.
-            editExperiment : ConstructorUiKey -> unit
-            /// Remove an experiment (by id) from the collection.
-            removeExperiment : ConstructorUiKey -> unit
-            /// VIEW an experiment (by id): open the pop-out chart window for that collected experiment. The
-            /// per-row "View" button and a double-click on the row both call this — the same testable action.
-            viewExperiment : ConstructorUiKey -> unit
             /// Open the pop-out interactive chart window for the current DRAFT (double-click the inline chart).
             /// Spec 0046: the separate "Open chart window" button is gone — a collected experiment's "View"
             /// is the explicit way to open its chart.
@@ -351,69 +325,31 @@ module ExperimentControls =
 
     // -- The button look, identical to the other bars' idle button (so they MATCH). --
     let private brush (c : Color) : IBrush = SolidColorBrush(c) :> IBrush
-    let private idleBackground = Color.FromRgb(232uy, 232uy, 232uy)
-    let private chosenBackground = Color.FromRgb(150uy, 185uy, 235uy)
-    let private editingBackground = Color.FromRgb(255uy, 224uy, 160uy)
-    let private idleBorder = Color.FromRgb(120uy, 120uy, 120uy)
+    let private idleBorder = NeutralCommand.outline
 
     /// Whether a control of the bay is shown, or kept at its stable slot but hidden.
     type private BayPresence =
         | ShownInBay
         | HiddenInBay
 
-    /// A clickable, styled Border, highlighted by `background` when it is the chosen option. `presence`
-    /// toggles the box in place (rather than adding / removing it from the list): a bounded selector whose
-    /// MEMBERS change (e.g. the variable set per element kind) keeps every box present at a STABLE slot and
-    /// only flips visibility, so the boxes' click subscriptions stay coherent across kind changes (and the
-    /// child-list length stays stable — see `rangeRow`). A hidden box is never enabled. The id is a
-    /// reuse-safe AutomationId (never a write-once `Name`: Avalonia forbids renaming a styled control).
-    let private optionBoxV (id : ConstructorUiId) (label : ControlCaption) (background : Color) (bay : ControlAvailability) (presence : BayPresence) (onClick : unit -> unit) : IView =
+    /// A choice of the bay. `presence` toggles it in place rather than adding or removing it: a bounded selector whose
+    /// members change (the variable set per element kind) keeps every choice at a STABLE slot and only flips its
+    /// visibility, so the choices' subscriptions stay coherent (see `rangeRow`). A hidden choice is never enabled.
+    let private optionBoxV (id : ConstructorUiId) (label : ControlCaption) (mark : ChoiceMark) (bay : ControlAvailability) (presence : BayPresence) (onClick : unit -> unit) : IView =
         let availability =
             match bay, presence with
             | ControlOffered, ShownInBay -> ControlOffered
             | ControlOffered, HiddenInBay | ControlWithheld, _ -> ControlWithheld
-        Border.create [
-            id.automationAttribute<Border> ()
-            Border.isVisible (match presence with ShownInBay -> true | HiddenInBay -> false)
-            Border.isEnabled availability.isEnabled
-            Border.opacity (match availability with ControlOffered -> 1.0 | ControlWithheld -> 0.4)
-            Border.background (brush background)
-            Border.borderBrush (brush idleBorder)
-            Border.borderThickness 1.0
-            Border.cornerRadius (CornerRadius 3.0)
-            Border.padding (Thickness(10.0, 5.0))
-            Border.margin (Thickness(0.0, 0.0, 8.0, 6.0))
-            Border.verticalAlignment VerticalAlignment.Center
-            Border.child (TextBlock.create [ TextBlock.text label.value ])
-            // `e.Handled <- true` drops FuncUI's duplicate Tunnel|Bubble pass; re-subscribe when the
-            // highlight or the presence flips so a reused box can't keep a stale handler.
-            Border.onPointerPressed ((fun e -> e.Handled <- true; onClick ()), SubPatchOptions.OnChangeOf (box (background, presence)))
-        ] :> IView
+        CommandControls.choiceToggle id label mark ChosenCommand availability onClick
+            [ ToggleButton.isVisible (match presence with ShownInBay -> true | HiddenInBay -> false)
+              ToggleButton.padding (Thickness(10.0, 5.0))
+              ToggleButton.margin (Thickness(0.0, 0.0, 8.0, 6.0)) ]
 
-    /// A clickable option box for a REORDERABLE list (candidates, collection rows). Such a list shifts a
-    /// control onto a different item's slot when an item is removed, so the box carries a reuse-safe
-    /// AutomationId AND is KEYED by it (`View.withKey`) — a membership change recreates the box at the
-    /// shifted slot instead of patching another item's styled control in place.
-    let private idOptionBox (id : ConstructorUiId) (label : ControlCaption) (background : Color) (availability : ControlAvailability) (onClick : unit -> unit) : IView =
-        let keyedBox =
-            Border.create [
-                id.automationAttribute<Border> ()
-                Border.isEnabled availability.isEnabled
-                Border.opacity (match availability with ControlOffered -> 1.0 | ControlWithheld -> 0.4)
-                Border.background (brush background)
-                Border.borderBrush (brush idleBorder)
-                Border.borderThickness 1.0
-                Border.cornerRadius (CornerRadius 3.0)
-                Border.padding (Thickness(10.0, 5.0))
-                Border.margin (Thickness(0.0, 0.0, 8.0, 6.0))
-                Border.verticalAlignment VerticalAlignment.Center
-                Border.child (TextBlock.create [ TextBlock.text label.value ])
-                Border.onPointerPressed ((fun e -> e.Handled <- true; onClick ()), SubPatchOptions.OnChangeOf (box (id, background)))
-            ]
-            // Fully qualified: `Avalonia.FuncUI.Types` (opened above for `IView`) also exports a
-            // `View<'t>` type, so the bare `View` name would be ambiguous with the DSL `View` module.
-            |> Avalonia.FuncUI.DSL.View.withKey id.value
-        keyedBox :> IView
+    /// A choice of a REORDERABLE list (the element candidates), keyed by its id, so a membership change recreates it at
+    /// the shifted slot instead of patching another item's control in place.
+    let private idOptionBox (id : ConstructorUiId) (label : ControlCaption) (mark : ChoiceMark) (availability : ControlAvailability) (onClick : unit -> unit) : IView =
+        CommandControls.choiceToggle id label mark ChosenCommand availability onClick
+            [ ToggleButton.padding (Thickness(10.0, 5.0)); ToggleButton.margin (Thickness(0.0, 0.0, 8.0, 6.0)) ]
 
     /// A section heading (the numbered step labels), shown only while `presence` says so (stable slot).
     let private heading (text : ControlCaption) (presence : BayPresence) : IView =
@@ -497,7 +433,7 @@ module ExperimentControls =
     /// One series as a coloured polyline; the FIRST series carries the stable chart automation id.
     let private seriesPolyline (window : PlotWindow) (stroke : Color) (s : ChartSeries) : IView =
         Polyline.create [
-            Polyline.name ConstructorUiId.experimentChart.value
+            yield! ConstructorUiId.experimentChart.figureAttributes<Polyline> ()
             Polyline.points (s.points |> List.map window.toScreen)
             Polyline.stroke (brush stroke)
             Polyline.strokeThickness 1.5
@@ -575,7 +511,7 @@ module ExperimentControls =
             | KeptPointMark ->
                 let dotId = ConstructorUiId.dataPointDot plotted.position
                 Ellipse.create [
-                    dotId.automationAttribute<Ellipse> ()
+                    yield! dotId.figureAttributes<Ellipse> ()
                     Ellipse.width 5.0
                     Ellipse.height 5.0
                     Ellipse.left (centre.X - 2.5)
@@ -587,7 +523,7 @@ module ExperimentControls =
             | ExcludedPointMark ->
                 let ringId = ConstructorUiId.dataExcludedPointMark plotted.position
                 Ellipse.create [
-                    ringId.automationAttribute<Ellipse> ()
+                    yield! ringId.figureAttributes<Ellipse> ()
                     Ellipse.width 9.0
                     Ellipse.height 9.0
                     Ellipse.left (centre.X - 4.5)
@@ -598,7 +534,7 @@ module ExperimentControls =
                 |> Avalonia.FuncUI.DSL.View.withKey ringId.value
                 :> IView
         Canvas.create [
-            id.automationAttribute<Canvas> ()
+            yield! id.surfaceAttributes<Canvas> ()
             Canvas.width chartFrame.Width
             Canvas.height chartFrame.Height
             Canvas.background (brush (Color.FromRgb(248uy, 248uy, 248uy)))
@@ -615,8 +551,8 @@ module ExperimentControls =
             match state.psiDelta with
             | Some reading ->
                 let psiText =
-                    TextBlock.create [
-                        TextBlock.name ConstructorUiId.ellipsometerReadout.value
+                    SelectableTextBlock.create [
+                        ConstructorUiId.ellipsometerReadout.automationAttribute<SelectableTextBlock> ()
                         TextBlock.text $"Ψ = {reading.psi.text}°   Δ = {reading.delta.text}°"
                     ]
                     |> Avalonia.FuncUI.DSL.View.withKey ConstructorUiId.ellipsometerReadout.value
@@ -641,8 +577,8 @@ module ExperimentControls =
                     ]
                     |> Avalonia.FuncUI.DSL.View.withKey "ExperimentChartBox"
                 let descriptionText =
-                    TextBlock.create [
-                        TextBlock.name ConstructorUiId.experimentChartDescription.value
+                    SelectableTextBlock.create [
+                        ConstructorUiId.experimentChartDescription.automationAttribute<SelectableTextBlock> ()
                         TextBlock.text state.description.value
                         TextBlock.fontSize 11.0
                         TextBlock.textWrapping TextWrapping.Wrap
@@ -655,7 +591,7 @@ module ExperimentControls =
     /// The element-selection row (step 1 of the editor).
     let private elementRow (state : ExperimentControlsState) (handlers : ExperimentControlsHandlers) : IView =
         WrapPanel.create [
-            WrapPanel.name ConstructorUiId.experimentCandidates.value
+            yield! ConstructorUiId.experimentCandidates.groupAttributes<WrapPanel> ()
             WrapPanel.orientation Orientation.Horizontal
             WrapPanel.children (
                 state.candidates
@@ -663,7 +599,7 @@ module ExperimentControls =
                     idOptionBox
                         (ConstructorUiId.experimentCandidate c.elementId)
                         c.label
-                        (if state.chosenId = Some c.elementId then chosenBackground else idleBackground)
+                        (if state.chosenId = Some c.elementId then ChosenChoice else UnchosenChoice)
                         state.availability
                         (fun () -> handlers.chooseElement c.elementId)))
         ] :> IView
@@ -694,7 +630,7 @@ module ExperimentControls =
                             optionBoxV
                                 (ConstructorUiId.experimentVariable v.uiKey)
                                 v.caption
-                                (if state.chosenVariable = Some v then chosenBackground else idleBackground)
+                                (if state.chosenVariable = Some v then ChosenChoice else UnchosenChoice)
                                 state.availability
                                 (if List.contains v state.variableChoices then ShownInBay else HiddenInBay)
                                 (fun () -> handlers.chooseVariable v)))
@@ -714,7 +650,7 @@ module ExperimentControls =
             optionBoxV
                 (ConstructorUiId.experimentMeasurement m.uiKey)
                 (offer |> Option.map (fun o -> o.label) |> Option.defaultValue m.caption)
-                (if state.measurement = m then chosenBackground else idleBackground)
+                (if state.measurement = m then ChosenChoice else UnchosenChoice)
                 state.availability
                 (match offer with Some _ -> ShownInBay | None -> HiddenInBay)
                 (fun () -> handlers.chooseMeasurement m)
@@ -722,8 +658,8 @@ module ExperimentControls =
             StackPanel.orientation Orientation.Vertical
             StackPanel.isVisible hasVariable
             StackPanel.children [
-                TextBlock.create [
-                    TextBlock.name ConstructorUiId.experimentNoCapture.value
+                SelectableTextBlock.create [
+                    ConstructorUiId.experimentNoCapture.automationAttribute<SelectableTextBlock> ()
                     TextBlock.text "(no detector captures this element's light — put a detector on its transmitted beam or on its reflected ray: right-click an element for its rays)"
                     TextBlock.textWrapping TextWrapping.Wrap
                     TextBlock.maxWidth 420.0
@@ -741,7 +677,7 @@ module ExperimentControls =
     /// A text field of that width; commits on Enter / blur.
     let private committingField (id : ConstructorUiId) (width : IAttr<TextBox>) (text : ControlCaption) (availability : ControlAvailability) (commit : obj -> unit) : IView =
         TextBox.create [
-            TextBox.name id.value
+            yield! id.inputAttributes<TextBox> ()
             width
             TextBox.isEnabled availability.isEnabled
             TextBox.text text.value
@@ -801,34 +737,20 @@ module ExperimentControls =
             StackPanel.children [
                 TextBlock.create [ TextBlock.text "Source wavelength:"; TextBlock.verticalAlignment VerticalAlignment.Center ]
                 numberField ConstructorUiId.experimentSourceWaveLength valueText availability commit
-                TextBlock.create [ TextBlock.name ConstructorUiId.experimentSourceWaveLengthNote.value; TextBlock.text note.value; TextBlock.verticalAlignment VerticalAlignment.Center ]
+                SelectableTextBlock.create [ ConstructorUiId.experimentSourceWaveLengthNote.automationAttribute<SelectableTextBlock> (); TextBlock.text note.value; TextBlock.verticalAlignment VerticalAlignment.Center ]
             ]
         ] :> IView
 
-    // -- A plain action button (Add / Update / New). Regenerable (the Add label swaps to "Update
-    // experiment" in place), so it carries a reuse-safe AutomationId, never a write-once `Name`. --
-    let private actionButton (id : ConstructorUiId) (label : ControlCaption) (background : Color) (availability : ControlAvailability) (onClick : unit -> unit) : IView =
-        Border.create [
-            id.automationAttribute<Border> ()
-            Border.isEnabled availability.isEnabled
-            Border.opacity (match availability with ControlOffered -> 1.0 | ControlWithheld -> 0.4)
-            Border.background (brush background)
-            Border.borderBrush (brush idleBorder)
-            Border.borderThickness 1.0
-            Border.cornerRadius (CornerRadius 3.0)
-            Border.padding (Thickness(12.0, 5.0))
-            Border.margin (Thickness(0.0, 0.0, 8.0, 0.0))
-            Border.verticalAlignment VerticalAlignment.Center
-            Border.child (TextBlock.create [ TextBlock.text label.value ])
-            Border.onPointerPressed ((fun e -> e.Handled <- true; onClick ()), SubPatchOptions.OnChangeOf (box (id, label, availability)))
-        ] :> IView
+    /// An action button (Add / Update / New); its caption swaps to "Update experiment" in place.
+    let private actionButton (id : ConstructorUiId) (label : ControlCaption) (emphasis : CommandEmphasis) (availability : ControlAvailability) (onClick : unit -> unit) : IView =
+        CommandControls.commandButton id label emphasis availability onClick [ Button.margin (Thickness(0.0, 0.0, 8.0, 0.0)) ]
 
     type ExperimentControlsState with
 
         /// The draft's scan lines under the range: its closed blocks, then its current block's held axes (spec 0050 S9.1).
         member internal this.scanSummaryPanel : IView =
             StackPanel.create [
-                StackPanel.name ConstructorUiId.experimentScanSummary.value
+                yield! ConstructorUiId.experimentScanSummary.groupAttributes<StackPanel> ()
                 StackPanel.orientation Orientation.Vertical
                 StackPanel.children (
                     this.scanLines
@@ -840,161 +762,30 @@ module ExperimentControls =
                         ] :> IView))
             ] :> IView
 
-    /// The Add / Update + New action row, then Add variable and Add block (spec 0050 S9.1).
-    let private actionRow (state : ExperimentControlsState) (handlers : ExperimentControlsHandlers) : IView =
-        let addCaption =
-            match state.editorMode with
-            | EditorUpdatesExisting -> ControlCaption "Update experiment"
-            | EditorAddsNew -> ControlCaption "Add experiment"
+    /// Add variable and Add block, then why they are withheld (spec 0050 S9.1; 0051 `.manual/003` 3.6).
+    let private scanRow (state : ExperimentControlsState) (handlers : ExperimentControlsHandlers) : IView =
+        // Spec 0051 `.manual/003` 4.3: the verbs wrap at the bay's width.
+        let actions =
+            WrapPanel.create [
+                WrapPanel.orientation Orientation.Horizontal
+                WrapPanel.children [
+                    actionButton ConstructorUiId.experimentAddScanAxisButton (ControlCaption "Add variable") NeutralCommand state.scanAvailability handlers.addScanAxis
+                    actionButton ConstructorUiId.experimentAddScanBlockButton (ControlCaption "Add block") NeutralCommand state.scanAvailability handlers.addScanBlock
+                ]
+            ]
         StackPanel.create [
-            StackPanel.orientation Orientation.Horizontal
-            StackPanel.children [
-                actionButton ConstructorUiId.experimentAddButton addCaption chosenBackground state.addAvailability handlers.addOrUpdate
-                actionButton ConstructorUiId.experimentNewButton (ControlCaption "New") idleBackground state.availability handlers.newExperiment
-                actionButton ConstructorUiId.experimentAddScanAxisButton (ControlCaption "Add variable") idleBackground state.scanAvailability handlers.addScanAxis
-                actionButton ConstructorUiId.experimentAddScanBlockButton (ControlCaption "Add block") idleBackground state.scanAvailability handlers.addScanBlock
-            ]
+            StackPanel.orientation Orientation.Vertical
+            StackPanel.children ((actions :> IView) :: CommandControls.withheldReason ConstructorUiId.experimentAddReason state.addReasonOpt)
         ] :> IView
 
-    /// The loaded experiment's role row and its Session and Notes fields, shown while `bookkeepingAvailability` is offered
-    /// (spec 0050 S9.1). Keyed by the loaded row: the fields' subscriptions never change, so a recreated block keeps a
-    /// field or a box from writing to the experiment loaded before.
-    let private bookkeepingBlock (state : ExperimentControlsState) (handlers : ExperimentControlsHandlers) : IView =
-        let loadedKey =
-            state.collection
-            |> List.tryPick (fun row ->
-                match row.focus with
-                | LoadedInEditor -> Some row.id.value
-                | NotLoadedInEditor -> None)
-            |> Option.defaultValue ""
-        let commitCaption (commit : ControlCaption -> unit) (src : obj) : unit =
-            match src with
-            | :? TextBox as tb when not (isNull tb.Text) -> commit (ControlCaption tb.Text)
-            | _ -> ()
-        let roleBox (option : ExperimentRoleOption) : IView =
-            optionBoxV
-                (ConstructorUiId.experimentRoleChoice option.key)
-                option.caption
-                (match option.mark with
-                 | RoleChosen -> chosenBackground
-                 | RoleNotChosen -> idleBackground)
-                state.bookkeepingAvailability
-                ShownInBay
-                (fun () -> handlers.setRole option.key)
-        let labelled (label : ControlCaption) (field : IView) : IView =
-            StackPanel.create [
-                StackPanel.orientation Orientation.Horizontal
-                StackPanel.spacing 6.0
-                StackPanel.children [
-                    TextBlock.create [ TextBlock.text label.value; TextBlock.verticalAlignment VerticalAlignment.Center ]
-                    field
-                ]
-            ] :> IView
-        let block =
-            StackPanel.create [
-                StackPanel.orientation Orientation.Vertical
-                StackPanel.spacing 4.0
-                StackPanel.isVisible (
-                    match state.bookkeepingAvailability with
-                    | ControlOffered -> true
-                    | ControlWithheld -> false)
-                StackPanel.children [
-                    heading (ControlCaption "Role:") ShownInBay
-                    WrapPanel.create [
-                        WrapPanel.orientation Orientation.Horizontal
-                        WrapPanel.children (state.roleOptions |> List.map roleBox)
-                    ]
-                    labelled
-                        (ControlCaption "Session:")
-                        (committingField ConstructorUiId.experimentSessionField (TextBox.width 200.0) state.sessionText state.bookkeepingAvailability (commitCaption handlers.setSession))
-                    labelled
-                        (ControlCaption "Notes:")
-                        (committingField ConstructorUiId.experimentNotesField (TextBox.width 320.0) state.notesText state.bookkeepingAvailability (commitCaption handlers.setNotes))
-                ]
-            ]
-            |> Avalonia.FuncUI.DSL.View.withKey $"ExperimentBookkeeping_{loadedKey}"
-        block :> IView
-
-    // A small row action button (View / Remove), styled to stand out (accent) or plain.
-    let private rowActionButton (id : ConstructorUiId) (label : ControlCaption) (background : Color) (availability : ControlAvailability) (onClick : unit -> unit) : IView =
-        Border.create [
-            id.automationAttribute<Border> ()
-            Border.isEnabled availability.isEnabled
-            Border.opacity (match availability with ControlOffered -> 1.0 | ControlWithheld -> 0.4)
-            Border.background (brush background)
-            Border.borderBrush (brush idleBorder)
-            Border.borderThickness 1.0
-            Border.cornerRadius (CornerRadius 3.0)
-            Border.padding (Thickness(10.0, 4.0))
-            Border.margin (Thickness(0.0, 0.0, 6.0, 0.0))
-            Border.verticalAlignment VerticalAlignment.Center
-            Border.child (TextBlock.create [ TextBlock.text label.value ])
-            Border.onPointerPressed ((fun e -> e.Handled <- true; onClick ()), SubPatchOptions.OnChangeOf (box (id, label, availability)))
-        ] :> IView
-
-    /// One collection row: the experiment description (single-click Edit, highlighted while editing;
-    /// double-click = View), its data badge (spec 0050 S9.1), then a "View" action (open the chart window for this
-    /// experiment) and a Remove.
-    /// The row is KEYED by its experiment id, so removing an item recreates the rows that shift slots
-    /// instead of patching one row's controls into another's.
-    let private collectionRow (removal : ControlAvailability) (handlers : ExperimentControlsHandlers) (r : ExperimentRow) : IView =
-        let row =
-            StackPanel.create [
-                StackPanel.orientation Orientation.Horizontal
-                StackPanel.spacing 0.0
-                StackPanel.margin (Thickness(0.0, 0.0, 0.0, 4.0))
-                StackPanel.children [
-                    Border.create [
-                        (ConstructorUiId.experimentEditButton r.id).automationAttribute<Border> ()
-                        Border.background (brush (match r.focus with LoadedInEditor -> editingBackground | NotLoadedInEditor -> idleBackground))
-                        Border.borderBrush (brush idleBorder)
-                        Border.borderThickness 1.0
-                        Border.cornerRadius (CornerRadius 3.0)
-                        Border.padding (Thickness(10.0, 4.0))
-                        Border.margin (Thickness(0.0, 0.0, 6.0, 0.0))
-                        Border.maxWidth 300.0
-                        Border.child (TextBlock.create [ TextBlock.text r.description.value; TextBlock.textWrapping TextWrapping.Wrap ])
-                        // Single-click edits; double-click opens the chart window for this experiment (the same
-                        // "View" action as the button beside it — Avalonia's DoubleTapped gesture).
-                        Border.onPointerPressed ((fun e -> e.Handled <- true; handlers.editExperiment r.id), SubPatchOptions.OnChangeOf (box (r.id, r.focus)))
-                        Border.onDoubleTapped ((fun e -> e.Handled <- true; handlers.viewExperiment r.id), SubPatchOptions.OnChangeOf (box r.id.value))
-                    ] :> IView
-                    TextBlock.create [
-                        (ConstructorUiId.experimentRowBadge r.id).automationAttribute<TextBlock> ()
-                        TextBlock.text r.badge.value
-                        TextBlock.fontSize 11.0
-                        TextBlock.foreground (brush (Color.FromRgb(90uy, 90uy, 90uy)))
-                        TextBlock.verticalAlignment VerticalAlignment.Center
-                        TextBlock.margin (Thickness(0.0, 0.0, 6.0, 0.0))
-                    ] :> IView
-                    rowActionButton (ConstructorUiId.experimentViewButton r.id) (ControlCaption "View ↗") chosenBackground ControlOffered (fun () -> handlers.viewExperiment r.id)
-                    rowActionButton (ConstructorUiId.experimentRemoveButton r.id) (ControlCaption "Remove") idleBackground removal (fun () -> handlers.removeExperiment r.id)
-                ]
-            ]
-            |> Avalonia.FuncUI.DSL.View.withKey r.id.value
-        row :> IView
-
-    /// The collection block: a heading and the added-experiment rows (or a hint when empty).
-    let private collectionBlock (state : ExperimentControlsState) (handlers : ExperimentControlsHandlers) : IView list =
-        [
-            heading (ControlCaption "Experiments:") ShownInBay
-            (match state.collection with
-             | [] -> TextBlock.create [ TextBlock.text "(none added yet — build one above and click Add)"; TextBlock.foreground (brush (Color.FromRgb(120uy, 120uy, 120uy))) ] :> IView
-             | rows ->
-                 StackPanel.create [
-                     StackPanel.name ConstructorUiId.experimentCollection.value
-                     StackPanel.orientation Orientation.Vertical
-                     StackPanel.children (rows |> List.map (collectionRow state.removalAvailability handlers))
-                 ] :> IView)
-        ]
-
-    /// The Experiments bay — a multi-step editor (choose element → variable → capture → range → Add) and
-    /// the persistent collection of added experiments, with the inline chart of the current editor's run.
-    let experimentControlsView (state : ExperimentControlsState) (handlers : ExperimentControlsHandlers) : IView =
+    /// The experiment editor: what to vary (element, variable), what is captured, the range and the source's
+    /// wavelength, the scan's blocks, then the inline chart of the draft's run. Creating and saving are the Experiments
+    /// page's (spec 0050 S9.1; 0051 `.manual/007` 6.3, 6.4).
+    let experimentEditorView (state : ExperimentControlsState) (handlers : ExperimentControlsHandlers) : IView =
         let readoutText =
             match state.readout with
             | Some readout -> readout.value
-            | None -> "Experiment: (choose an element, a variable to vary, and click Add)"
+            | None -> "Experiment: choose an element and a variable to vary."
         // The later steps appear once something to vary is chosen (stable slots, visibility toggled).
         let laterSteps = match state.chosenVariable with Some _ -> ShownInBay | None -> HiddenInBay
         StackPanel.create [
@@ -1002,7 +793,7 @@ module ExperimentControls =
             StackPanel.spacing 4.0
             StackPanel.children (
                 [
-                    TextBlock.create [ TextBlock.name ConstructorUiId.experimentReadout.value; TextBlock.text readoutText ] :> IView
+                    SelectableTextBlock.create [ ConstructorUiId.experimentReadout.automationAttribute<SelectableTextBlock> (); TextBlock.text readoutText ] :> IView
                     heading (ControlCaption "1. Element to vary:") ShownInBay
                     elementRow state handlers
                     heading (ControlCaption "2. Vary:") ShownInBay
@@ -1012,7 +803,6 @@ module ExperimentControls =
                     heading (ControlCaption "4. Range:") laterSteps
                 ]
                 @ [ rangeRow state handlers; sourceWaveLengthRow state handlers; state.scanSummaryPanel ]
-                @ [ actionRow state handlers; bookkeepingBlock state handlers ]
-                @ collectionBlock state handlers
+                @ [ scanRow state handlers ]
                 @ resultBlock state handlers)
         ] :> IView

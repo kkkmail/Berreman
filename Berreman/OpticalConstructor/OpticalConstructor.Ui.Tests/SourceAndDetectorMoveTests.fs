@@ -228,7 +228,7 @@ module SourceAndDetectorMoveTests =
                     latest.Value <- m
                     state.Set m
                 dispatchRef.Value <- dispatch
-                mainView state.Current dispatch)
+                UiDriver.editableTableView state.Current dispatch)
         let window = Window(Width = 1200.0, Height = 1050.0, Content = comp)
         window.Show()
         Dispatcher.UIThread.RunJobs()
@@ -253,7 +253,7 @@ module SourceAndDetectorMoveTests =
         window.GetVisualDescendants()
         |> Seq.tryPick (fun v ->
             match v with
-            | :? TextBlock as t when t.Name = name -> Some t.Text
+            | :? TextBlock as t when UiDriver.hasId name t -> Some t.Text
             | _ -> None)
         |> Option.defaultValue ""
 

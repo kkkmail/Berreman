@@ -178,7 +178,7 @@ let kitArchiveProgressView (state : KitArchiveJobState) (ids : KitArchiveProgres
             Border.create [
                 Border.dock Dock.Right
                 Border.child (
-                    MaterialsWindowView.actionButton ids.cancel (ControlCaption "Cancel") MaterialsWindowView.negativeBackground cancel)
+                    CommandControls.actionCommand ids.cancel (ControlCaption "Cancel") NegativeCommand cancel)
             ]
             StackPanel.create [
                 StackPanel.orientation Orientation.Vertical
@@ -190,8 +190,8 @@ let kitArchiveProgressView (state : KitArchiveJobState) (ids : KitArchiveProgres
                         ProgressBar.value fraction
                         ProgressBar.isIndeterminate (Option.isNone state.job.progress)
                     ]
-                    TextBlock.create [
-                        ids.text.automationAttribute<TextBlock> ()
+                    SelectableTextBlock.create [
+                        ids.text.automationAttribute<SelectableTextBlock> ()
                         TextBlock.text (state.job.progressText |> Option.defaultValue "Starting…")
                     ]
                 ]

@@ -36,6 +36,7 @@ open OpticalConstructor.App
 open Avalonia.FuncUI.Hosts
 open Avalonia.FuncUI.Elmish
 open global.Elmish
+open OpticalConstructor.Ui.Tests.UiDriver.ById
 
 module KitWindowTests =
 
@@ -79,19 +80,32 @@ module KitWindowTests =
             corrections = []
         }
 
-    /// The workbench's controls that send the kit's write messages: Add, `E1`'s Remove, Create setup and Save setup.
+    /// The Experiments page's write verbs with `E1` chosen: New experiment, New experiments from a setup grid…, its Edit and
+    /// its Remove (spec 0051 `.manual/007` 6.1, 6.2).
     let private writeControlIds : ConstructorUiId list =
         [
-            ConstructorUiId.experimentAddButton
+            ConstructorUiId.newExperimentButton
+            ConstructorUiId.newExperimentGridButton
+            ConstructorUiId.pageEditButton
             ConstructorUiId.experimentRemoveButton storedExperiment.id.uiKey
-            ConstructorUiId.createSetupButton
-            ConstructorUiId.saveSetupButton
         ]
 
-    /// The Data step's controls that send the kit's write messages: `E1`'s Attach data file and Split a file by key (spec
-    /// 0050 S9.3).
-    let private dataWriteControlIds : ConstructorUiId list =
-        [ ConstructorUiId.attachDataFile storedExperiment.id; ConstructorUiId.dataSplitFileButton ]
+    /// The Setups page's write verbs with the bench chosen: New setup, its Edit and its Copy… (spec 0051 `.manual/007` 5.1).
+    let private setupWriteControlIds : ConstructorUiId list =
+        [ ConstructorUiId.newSetupButton; ConstructorUiId.pageEditButton; ConstructorUiId.copySetupButton ]
+
+    /// The Data page's control that sends a kit write from Browsing: Split a file by key (spec 0050 S9.3).
+    let private dataWriteControlIds : ConstructorUiId list = [ ConstructorUiId.dataSplitFileButton ]
+
+    /// Every id of `ids` is in the window over a read-write kit and none over a read-only one (spec 0051 `.manual/007`
+    /// 1.2: a page offers no write a kit does not take).
+    let private assertPresentWhen (expected : ControlAvailability) (window : Window) (ids : ConstructorUiId list) : unit =
+        for id in ids do
+            match expected, tryFindControl window id with
+            | ControlOffered, Some control -> Assert.True(control.IsEnabled, $"{id.value} must be enabled over a read-write kit")
+            | ControlWithheld, None -> ()
+            | ControlOffered, None -> Assert.Fail $"{id.value} must be offered over a read-write kit"
+            | ControlWithheld, Some _ -> Assert.Fail $"{id.value} must not be offered over a read-only kit"
 
     /// The setup the write-control windows draw, recorded while the kit is read-write, so Save setup is withheld for the
     /// kit's access alone (spec 0050 S8.2).
@@ -100,28 +114,6 @@ module KitWindowTests =
     let private openedAt (folder : KitFolder) (access : KitAccess) (ctx : AppContext) : OpenedKit =
         openKitAt folder access ClockProvider.system kitAuthor ctx.catalogueImports
         |> Result.defaultWith (fun error -> failwith error.describe)
-
-    /// Every control in the window carrying `id` as its AutomationId.
-    let private controlsById (window : Window) (id : ConstructorUiId) : Control list =
-        window.GetVisualDescendants()
-        |> Seq.choose (function :? Control as control -> Some control | _ -> None)
-        |> Seq.filter (fun control -> AutomationProperties.GetAutomationId control = id.value)
-        |> List.ofSeq
-
-    let private tryControlById (window : Window) (id : ConstructorUiId) : Control option =
-        controlsById window id |> List.tryHead
-
-    let private controlById (window : Window) (id : ConstructorUiId) : Control =
-        tryControlById window id
-        |> Option.defaultWith (fun () -> failwith $"{id.value} must be in the window")
-
-    /// The text of the `TextBlock` carrying `id`.
-    let private textOf (window : Window) (id : ConstructorUiId) : string =
-        Assert.IsType<TextBlock>(controlById window id).Text
-
-    /// The label of the verb or action box carrying `id`: the text of the box's child.
-    let private boxLabelOf (window : Window) (id : ConstructorUiId) : string =
-        Assert.IsType<TextBlock>(Assert.IsType<Border>(controlById window id).Child).Text
 
     /// Hosts `view` over `model` in a FuncUI window, as `ScrollExtentTests.constructorWindow` mounts a view.
     let private hostedWindow
@@ -161,18 +153,18 @@ module KitWindowTests =
                 Dispatcher.UIThread.RunJobs()
         | None -> Assert.Fail $"{name} has no position in its window"
 
-    /// Presses the box carrying `id` at its centre.
-    let private pressBox (window : Window) (id : ConstructorUiId) : unit =
-        pressAtCentre window (Assert.IsType<Border>(controlById window id)) id.value
-
     /// Presses the ribbon tab of `bay`, which carries its id as its `Name` (`Ribbon.tab`).
     let private pressRibbonTab (window : Window) (bay : Ribbon.BayName) : unit =
         let id = ConstructorUiId.ribbonTab bay.uiKey
         let tab =
             window.GetVisualDescendants()
-            |> Seq.tryPick (function :? Border as border when border.Name = id.value -> Some border | _ -> None)
+            |> Seq.tryPick (function :? Control as border when UiDriver.hasId id.value border -> Some border | _ -> None)
             |> Option.defaultWith (fun () -> failwith $"{id.value} must be in the window")
         pressAtCentre window tab id.value
+
+    /// `model` on its Kit page, where the kit's verbs and its copy source are (spec 0051 `.manual/007` 2.2).
+    let private onKitPage (model : TableAndElementRotationModel) : TableAndElementRotationModel =
+        model |> updateTableAndElementRotation (ShowFlowStep KitFlowStep)
 
     /// A shell that records every folder it is asked to show and every window close it is asked for. The step-186
     /// shell is private to `OpticalConstructor.Tests`, which this project does not reference.
@@ -219,62 +211,35 @@ module KitWindowTests =
             loaded with kitShell = shell
         }
 
-    /// Mounts `mainView`, then `dataStepView`, over the inverse model loaded from the kit opened with `access`,
-    /// `storedBench` drawn, with a draft ready to commit and the Experiments bay selected, and checks every write control
-    /// against `expected` (spec 0050 S5.3, S8.2, S8.4, S9.3).
+    /// Mounts the kit window over the inverse model loaded from the kit opened with `access`, `storedBench` chosen and `E1`
+    /// chosen, on its Experiments, Setups, Data and Kit pages, and checks every write control against `expected` (spec 0050
+    /// S5.3, S8.2, S9.3; spec 0051 `.manual/007` 1.2).
     let private assertWriteControls (folder : KitFolder) (ctx : AppContext) (access : KitAccess) (expected : ControlAvailability) : unit =
         let opened = openedAt folder access ctx
         try
             let loaded = kitWindowModel ctx opened InverseConstructor KitWindowShell.inert
             let active = loaded |> updateTableAndElementRotation (ActivateSetup storedBench)
             Assert.Equal<SetupName option>(Some storedBench, active.activeSetupOpt |> Option.map (fun setup -> setup.name))
-            let sample = active.elements |> List.find (fun element -> element.placement.catalogueKind = Placement.Sample)
-            let model =
+            Assert.Equal<Experiments.Experiment list>([ storedExperiment ], active.experimentCollection.experiments)
+            let onExperiments =
                 active
-                |> updateTableAndElementRotation (ExpChooseElement sample.id)
-                |> updateTableAndElementRotation (ExpChooseVariable ExperimentControls.VaryR2)
-                |> updateTableAndElementRotation (SelectBay BayNames.experiments)
-            Assert.Equal<Experiments.Experiment list>([ storedExperiment ], model.experimentCollection.experiments)
-            Assert.True(model.experimentCollection.canCommit, "the draft must be ready to commit")
-            let window = hostedWindow mainView model
-            try
-                window.Show()
-                Dispatcher.UIThread.RunJobs()
-                for id in writeControlIds do
-                    let control = controlById window id
-                    match expected with
-                    | ControlOffered -> Assert.True(control.IsEnabled, $"{id.value} must be enabled over a read-write kit")
-                    | ControlWithheld -> Assert.False(control.IsEnabled, $"{id.value} must be disabled over a read-only kit")
-                // Spec 0050 S8.4: the slot bar's Record experiment is present only while the kit takes writes.
-                match expected, tryControlById window ConstructorUiId.recordExperimentButton with
-                | ControlOffered, Some _
-                | ControlWithheld, None -> ()
-                | ControlOffered, None -> Assert.Fail "Record experiment must be on the slot bar of a read-write kit"
-                | ControlWithheld, Some _ -> Assert.Fail "Record experiment must not be on the slot bar of a read-only kit"
-                // Spec 0050 S9.3: the data files moved to the Data step, so the Experiments bay attaches none.
-                Assert.Equal<Control option>(None, tryControlById window (ConstructorUiId.attachDataFile storedExperiment.id))
-            finally
-                window.Close()
-                Dispatcher.UIThread.RunJobs()
-            let dataWindow = hostedWindow DataStepView.dataStepView model
-            try
-                dataWindow.Show()
-                Dispatcher.UIThread.RunJobs()
+                |> updateTableAndElementRotation (ShowFlowStep ExperimentsFlowStep)
+                |> updateTableAndElementRotation (ChooseExperiment storedExperiment.id)
+            withKitWindow onExperiments (fun window ->
+                assertPresentWhen expected window writeControlIds
+                // Spec 0050 S9.3: the data files are the Data page's, so the Experiments page attaches none.
+                Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.attachDataFile storedExperiment.id)))
+            withKitWindow (active |> updateTableAndElementRotation (ShowFlowStep SetupsFlowStep)) (fun window ->
+                assertPresentWhen expected window setupWriteControlIds)
+            withKitWindow (active |> updateTableAndElementRotation (ShowFlowStep DataFlowStep)) (fun window ->
                 for id in dataWriteControlIds do
-                    let control = controlById dataWindow id
+                    let control = findControl window id
                     match expected with
                     | ControlOffered -> Assert.True(control.IsEnabled, $"{id.value} must be enabled over a read-write kit")
-                    | ControlWithheld -> Assert.False(control.IsEnabled, $"{id.value} must be disabled over a read-only kit")
-            finally
-                dataWindow.Close()
-                Dispatcher.UIThread.RunJobs()
-            // Spec 0050 S8.3: the kit bar's Save template is present only while the kit takes writes.
-            withKitWindow model (fun kitWindow ->
-                match expected, tryControlById kitWindow ConstructorUiId.saveNamingTemplateButton with
-                | ControlOffered, Some _
-                | ControlWithheld, None -> ()
-                | ControlOffered, None -> Assert.Fail "Save template must be in the kit bar of a read-write kit"
-                | ControlWithheld, Some _ -> Assert.Fail "Save template must not be in the kit bar of a read-only kit")
+                    | ControlWithheld -> Assert.False(control.IsEnabled, $"{id.value} must be disabled over a read-only kit"))
+            // Spec 0051 `.manual/007` 2.2: the naming template's Edit is the Kit page's, present only while the kit takes writes.
+            withKitWindow (active |> updateTableAndElementRotation (ShowFlowStep KitFlowStep)) (fun window ->
+                assertPresentWhen expected window [ ConstructorUiId.pageEditButton ])
         finally opened.library.kit.close () |> SceneTestFixture.kitSuccess
 
     [<Fact>]
@@ -327,30 +292,28 @@ module KitWindowTests =
                             studySurface = surface
                     }
                 withKitWindow readOnly (fun window ->
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.createStudyButton)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.newStudyNameField)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.newStudyButton)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.newStudyNameField)
                     for experiment in readOnly.experimentCollection.experiments do
-                        Assert.Equal<Control option>(None, tryControlById window (ConstructorUiId.addExperimentToStudyButton experiment.name))
-                        Assert.Equal<Control option>(None, tryControlById window (ConstructorUiId.newStudyExperimentToggle experiment.name))
+                        Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.addExperimentToStudyButton experiment.name))
+                        Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.newStudyExperimentToggle experiment.name))
+                    // Spec 0051 `.manual/007` 8.2: a read-only kit offers no Edit, so the gains, scopes and links are text.
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.pageEditButton)
                     let session = SessionName "Session 1"
-                    let gain = Assert.IsType<ComboBox>(controlById window (ConstructorUiId.studySessionGainChoice session))
-                    Assert.False gain.IsEnabled
-                    Assert.Equal("Free", Assert.IsType<string> gain.SelectedItem)
+                    Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.studySessionGainChoice session))
                     let unknowns = subset.unknownsWith (readOnly.studyContext.itemsUsedBy subset)
                     Assert.NotEmpty unknowns
                     for unknown in unknowns do
-                        let scope = controlById window (ConstructorUiId.studyParameterScopeChoice unknown.parameter)
-                        Assert.False(scope.IsEnabled)
-                        let link = controlById window (ConstructorUiId.studyParameterLinkChoice unknown.parameter)
-                        Assert.False(link.IsEnabled))
+                        Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.studyParameterScopeChoice unknown.parameter))
+                        Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.studyParameterLinkChoice unknown.parameter)))
                 withKitWindow (readOnly |> updateTableAndElementRotation (ShowFlowStep FitFlowStep)) (fun window ->
-                    controlById window ConstructorUiId.studyFitPanel |> ignore
+                    findControl window ConstructorUiId.studyFitPanel |> ignore
+                    // Spec 0051 `.manual/007` 8.4: no New fit run…, so no mode and no run is offered.
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.newFitRunButton)
                     for mode in FitMode.all do
-                        Assert.Equal<Control option>(None, tryControlById window (ConstructorUiId.studyFitModeChoice mode))
-                    let texts = window.GetVisualDescendants() |> Seq.choose (function :? TextBlock as text -> Some text.Text | _ -> None)
-                    Assert.Contains($"Fit mode: {subset.settings.mode.text}", texts)
+                        Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.studyFitModeChoice mode))
                     for id in [ ConstructorUiId.studyRunFitButton; ConstructorUiId.studyRunStageOneButton; ConstructorUiId.studyRunStageTwoButton ] do
-                        Assert.Equal<Control option>(None, tryControlById window id))
+                        Assert.Equal<Control option>(None, tryFindControl window id))
                 let publishing = StudyPublishViewFixture.publicationModelWithSubjects studyModel
                 let publicationReadOnly =
                     {
@@ -364,15 +327,15 @@ module KitWindowTests =
                 | Ok items -> Assert.Equal(3, items.Length)
                 | Error error -> Assert.Fail error.describe
                 withKitWindow publicationReadOnly (fun window ->
-                    controlById window ConstructorUiId.studyPublishPanel |> ignore
-                    controlById window ConstructorUiId.publishCalibrationPreview |> ignore
-                    controlById window ConstructorUiId.promotionList |> ignore
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.publishCalibrationButton)
+                    findControl window ConstructorUiId.studyPublishPanel |> ignore
+                    findControl window ConstructorUiId.publishCalibrationPreview |> ignore
+                    findControl window ConstructorUiId.promotionList |> ignore
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.publishCalibrationButton)
                     for subject in subjects do
-                        Assert.Equal<Control option>(None, tryControlById window (ConstructorUiId.promoteButton subject)))
+                        Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.promoteButton subject)))
                 withKitWindow publishing (fun window ->
-                    controlById window ConstructorUiId.publishCalibrationButton |> ignore
-                    for subject in subjects do controlById window (ConstructorUiId.promoteButton subject) |> ignore)
+                    findControl window ConstructorUiId.publishCalibrationButton |> ignore
+                    for subject in subjects do findControl window (ConstructorUiId.promoteButton subject) |> ignore)
             finally studyModel.kit.close () |> SceneTestFixture.kitSuccess
             // Spec 0050 S14.2: a plan writes no kit file, so a read-only window still offers Run plan; Add to kit writes
             // one, so the plan's candidates show without it. The plan runs in full as the host is handed it.
@@ -428,11 +391,11 @@ module KitWindowTests =
                     }
                 Assert.Equal<ControlAvailability>(ControlWithheld, readOnlyPlan.kitWrites)
                 withKitWindow readOnlyPlan (fun window ->
-                    controlById window ConstructorUiId.planPanel |> ignore
-                    Assert.Equal("Run plan", boxLabelOf window ConstructorUiId.planRunButton)
+                    findControl window ConstructorUiId.planPanel |> ignore
+                    Assert.Equal("Run plan", captionOf window ConstructorUiId.planRunButton)
                     for candidate in candidates do
-                        controlById window (ConstructorUiId.planCandidateRow candidate) |> ignore
-                        Assert.Equal<Control option>(None, tryControlById window (ConstructorUiId.addPlanCandidateButton candidate)))
+                        findControl window (ConstructorUiId.planCandidateRow candidate) |> ignore
+                        Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.addPlanCandidateButton candidate)))
             finally planModel.kit.close () |> SceneTestFixture.kitSuccess)
 
     [<Fact>]
@@ -442,7 +405,6 @@ module KitWindowTests =
         Assert.Equal("KitShowInExplorerButton", ConstructorUiId.kitShowInExplorerButton.value)
         Assert.Equal("KitReloadChangesButton", ConstructorUiId.kitReloadChangesButton.value)
         Assert.Equal("KitCloseButton", ConstructorUiId.kitCloseButton.value)
-        Assert.Equal("KitModeText", ConstructorUiId.kitModeText.value)
         Assert.Equal("KitSwitchModeButton", ConstructorUiId.kitSwitchModeButton.value)
         Assert.Equal("KitChangesText", ConstructorUiId.kitChangesText.value)
         Assert.Equal("KitChangesReloadButton", ConstructorUiId.kitChangesReloadButton.value)
@@ -456,7 +418,8 @@ module KitWindowTests =
         Assert.Equal("SendKitCancelButton", ConstructorUiId.sendKitCancelButton.value)
 
     [<Fact>]
-    let ``the kit bar shows the kit, its Kit menu and the constructor`` () : unit =
+    let ``the Kit page shows the kit and its verbs, and the page row the switch to the other constructor`` () : unit =
+        // Spec 0051 `.manual/007` 2.1, 2.2: the kit's lines and verbs are the Kit page's; the switch rides the page row.
         HeadlessSession.run (fun () ->
             let ctx = TestAppScope.freshAppContext owner
             let opened = TestAppScope.openedKitIn owner ctx.catalogueImports
@@ -465,55 +428,51 @@ module KitWindowTests =
             try
                 let forward = kitWindowModel ctx opened ForwardConstructor (recordingShell shown closes)
                 withKitWindow forward (fun window ->
+                    Assert.Equal("Inverse", captionOf window ConstructorUiId.kitSwitchModeButton)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCaptionText))
+                withKitWindow (forward |> updateTableAndElementRotation (ShowFlowStep KitFlowStep)) (fun window ->
                     Assert.Equal(forward.kitCaption.value, textOf window ConstructorUiId.kitCaptionText)
-                    Assert.Equal("Show in Explorer", boxLabelOf window ConstructorUiId.kitShowInExplorerButton)
-                    Assert.Equal("Reload changes", boxLabelOf window ConstructorUiId.kitReloadChangesButton)
-                    Assert.Equal("Close kit", boxLabelOf window ConstructorUiId.kitCloseButton)
-                    Assert.Equal("Main constructor", textOf window ConstructorUiId.kitModeText)
-                    Assert.Equal("Switch to Inverse", boxLabelOf window ConstructorUiId.kitSwitchModeButton))
+                    Assert.StartsWith("Folder: ", textOf window ConstructorUiId.kitFolderText)
+                    Assert.StartsWith("Created: ", textOf window ConstructorUiId.kitCreatedText)
+                    Assert.StartsWith("Last saved: ", textOf window ConstructorUiId.kitModifiedText)
+                    Assert.Equal("Show in Explorer", captionOf window ConstructorUiId.kitShowInExplorerButton)
+                    Assert.Equal("Reload changes", captionOf window ConstructorUiId.kitReloadChangesButton)
+                    Assert.Equal("Close kit", captionOf window ConstructorUiId.kitCloseButton))
                 let inverse = kitWindowModel ctx opened InverseConstructor (recordingShell shown closes)
                 withKitWindow inverse (fun window ->
-                    Assert.Equal(inverse.kitCaption.value, textOf window ConstructorUiId.kitCaptionText)
-                    Assert.Equal("Inverse constructor", textOf window ConstructorUiId.kitModeText)
-                    Assert.Equal("Switch to Main", boxLabelOf window ConstructorUiId.kitSwitchModeButton))
+                    Assert.Equal("Main", captionOf window ConstructorUiId.kitSwitchModeButton))
                 Assert.Empty(shown)
                 Assert.Empty(closes)
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess
             let scratch = initMain () |> SceneTestFixture.kitSuccess
             try
-                withKitWindow scratch (fun window ->
+                withKitWindow (scratch |> updateTableAndElementRotation (ShowFlowStep KitFlowStep)) (fun window ->
                     Assert.Equal(scratch.kitCaption.value, textOf window ConstructorUiId.kitCaptionText)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitShowInExplorerButton)
-                    Assert.Equal("Reload changes", boxLabelOf window ConstructorUiId.kitReloadChangesButton)
-                    Assert.Equal("Close kit", boxLabelOf window ConstructorUiId.kitCloseButton))
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitShowInExplorerButton)
+                    Assert.Equal("Reload changes", captionOf window ConstructorUiId.kitReloadChangesButton)
+                    Assert.Equal("Close kit", captionOf window ConstructorUiId.kitCloseButton))
             finally scratch.kit.close () |> SceneTestFixture.kitSuccess)
 
     [<Fact>]
-    let ``the kit bar shows the kit's naming template with Save template beside it`` () : unit =
+    let ``the Kit page shows the naming template read-only, and Edit and Save write it once`` () : unit =
         Assert.Equal("NamingTemplateField", ConstructorUiId.namingTemplateField.value)
-        Assert.Equal("SaveNamingTemplateButton", ConstructorUiId.saveNamingTemplateButton.value)
+        Assert.Equal("NamingTemplateText", ConstructorUiId.namingTemplateText.value)
         HeadlessSession.run (fun () ->
             let ctx = TestAppScope.freshAppContext owner
             let opened = TestAppScope.openedKitIn owner ctx.catalogueImports
             try
-                let model = kitWindowModel ctx opened ForwardConstructor KitWindowShell.inert
+                let model = kitWindowModel ctx opened ForwardConstructor KitWindowShell.inert |> updateTableAndElementRotation (ShowFlowStep KitFlowStep)
                 withKitWindow model (fun window ->
-                    let field = Assert.IsType<TextBox>(controlById window ConstructorUiId.namingTemplateField)
+                    Assert.Equal(opened.library.kit.kitFile.namingTemplate.value, textOf window ConstructorUiId.namingTemplateText)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.namingTemplateField)
+                    clickOn window ConstructorUiId.pageEditButton
+                    let field = Assert.IsType<TextBox>(findControl window ConstructorUiId.namingTemplateField)
                     Assert.Equal(opened.library.kit.kitFile.namingTemplate.value, field.Text)
-                    Assert.Contains<Visual>(controlById window ConstructorUiId.kitBar, field.GetVisualAncestors())
-                    let save = Assert.IsType<Border>(controlById window ConstructorUiId.saveNamingTemplateButton)
-                    Assert.Equal("Save template", boxLabelOf window ConstructorUiId.saveNamingTemplateButton)
-                    let windowX (control : Control) (x : float) : float =
-                        match control.TranslatePoint(Point(x, 0.0), window) |> Option.ofNullable with
-                        | Some point -> point.X
-                        | None -> failwith "the control must have a position in its window"
-                    let fieldRight = windowX field field.Bounds.Width
-                    let saveLeft = windowX save 0.0
-                    Assert.True(saveLeft > fieldRight, $"Save template ({saveLeft}) must start right of the field's end ({fieldRight})")
+                    Assert.False((findControl window ConstructorUiId.pageSaveButton).IsEnabled, "Save waits for a change")
                     // Spec 0050 S8.3: the field and the button send the messages the model facts send.
                     field.Text <- "{obj1}"
                     Dispatcher.UIThread.RunJobs()
-                    pressBox window ConstructorUiId.saveNamingTemplateButton
+                    clickOn window ConstructorUiId.pageSaveButton
                     Assert.Equal("Saved the naming template.", textOf window ConstructorUiId.kitStatus)
                     let stored = (KitProxy.create opened.folder).readKitFile () |> SceneTestFixture.kitSuccess
                     Assert.Equal<NamingTemplate>(NamingTemplate "{obj1}", stored.namingTemplate))
@@ -529,7 +488,7 @@ module KitWindowTests =
                 let offerIds = [ ConstructorUiId.kitChangesText; ConstructorUiId.kitChangesReloadButton; ConstructorUiId.kitChangesKeepMineButton ]
                 withKitWindow model (fun window ->
                     for id in offerIds do
-                        Assert.Equal<Control option>(None, tryControlById window id))
+                        Assert.Equal<Control option>(None, tryFindControl window id))
                 // Another writer (step 126) adds `E2` and renames the kit, so both of its files are offered (step 187).
                 let writer = KitProxy.create opened.folder
                 let e2 =
@@ -546,26 +505,26 @@ module KitWindowTests =
                     }
                 writer.writeKitFile renamed |> SceneTestFixture.kitSuccess
                 let offered = model |> updateTableAndElementRotation (CheckKitChanges KitCheckOnActivation)
-                Assert.Equal<FileName list>([ FileName ".kit-json"; FileName "E2.experiment-json" ], offered.kitChanges)
+                Assert.Equal<FileName list>([ FileName ".optics-kit"; FileName "E2.experiment-json" ], offered.kitChanges)
                 withKitWindow offered (fun window ->
                     Assert.Equal(
-                        "Changed outside the app: .kit-json, E2.experiment-json. Reload them, or keep your version?",
+                        "Changed outside the app: .optics-kit, E2.experiment-json. Reload them, or keep your version?",
                         textOf window ConstructorUiId.kitChangesText)
-                    let reload = Assert.IsType<Border>(controlById window ConstructorUiId.kitChangesReloadButton)
-                    let keepMine = Assert.IsType<Border>(controlById window ConstructorUiId.kitChangesKeepMineButton)
-                    Assert.Equal("Reload", boxLabelOf window ConstructorUiId.kitChangesReloadButton)
-                    Assert.Equal("Keep mine", boxLabelOf window ConstructorUiId.kitChangesKeepMineButton)
+                    let reload = (findControl window ConstructorUiId.kitChangesReloadButton : Control)
+                    let keepMine = (findControl window ConstructorUiId.kitChangesKeepMineButton : Control)
+                    Assert.Equal("Reload", captionOf window ConstructorUiId.kitChangesReloadButton)
+                    Assert.Equal("Keep mine", captionOf window ConstructorUiId.kitChangesKeepMineButton)
                     let row = Assert.IsType<StackPanel>(reload.Parent)
                     Assert.Same(row, keepMine.Parent)
                     Assert.Equal(Avalonia.Layout.Orientation.Horizontal, row.Orientation)
                     Assert.Equal(reload.Bounds.Top, keepMine.Bounds.Top)
                     Assert.True(keepMine.Bounds.Left > reload.Bounds.Right, "Keep mine must sit to the right of Reload, past a gap")
-                    Assert.Equal(MaterialsWindowView.positiveBackground, Assert.IsType<SolidColorBrush>(reload.Background).Color)
-                    Assert.Equal(MaterialsWindowView.negativeBackground, Assert.IsType<SolidColorBrush>(keepMine.Background).Color))
+                    Assert.Equal(PositiveCommand.fill, UiDriver.fillOfControl reload)
+                    Assert.Equal(NegativeCommand.fill, UiDriver.fillOfControl keepMine))
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess)
 
     [<Fact>]
-    let ``the kit status shows in the kit bar whichever bay is open`` () : unit =
+    let ``the kit status shows on the page it was raised on, and only there`` () : unit =
         HeadlessSession.run (fun () ->
             let ctx = TestAppScope.freshAppContext owner
             let opened = TestAppScope.openedKitIn owner ctx.catalogueImports
@@ -573,13 +532,15 @@ module KitWindowTests =
                 let model =
                     kitWindowModel ctx opened ForwardConstructor (recordingShell (ResizeArray ()) (ResizeArray ()))
                     |> updateTableAndElementRotation (CheckKitChanges KitCheckOnRequest)
-                Assert.Equal<ControlCaption option>(Some (ControlCaption "No kit file changed outside the app."), model.kitStatus)
-                for bay in [ BayNames.add; BayNames.experiments ] do
-                    withKitWindow (model |> updateTableAndElementRotation (SelectBay bay)) (fun window ->
-                        let status = Assert.IsType<TextBlock>(Assert.Single(controlsById window ConstructorUiId.kitStatus))
-                        Assert.Equal("No kit file changed outside the app.", status.Text)
-                        let bar = controlById window ConstructorUiId.kitBar
-                        Assert.Contains<Visual>(bar, status.GetVisualAncestors()))
+                Assert.Equal<ControlCaption option>(Some (ControlCaption "No kit file changed outside the app."), model.kitStatusCaption)
+                // Spec 0051 `.manual/007` 1.6: raised on the Setups page, the status is that page's line.
+                Assert.Equal<ConstructorFlowStep>(SetupsFlowStep, model.kitStatusStep)
+                withKitWindow model (fun window ->
+                    let status = Assert.Single(controlsWithId window ConstructorUiId.kitStatus)
+                    Assert.Equal("No kit file changed outside the app.", textOf window ConstructorUiId.kitStatus)
+                    Assert.Contains<Visual>(findControl window ConstructorUiId.setupsPagePanel, status.GetVisualAncestors()))
+                withKitWindow (model |> updateTableAndElementRotation (ShowFlowStep ItemsFlowStep)) (fun window ->
+                    Assert.Empty(controlsWithId window ConstructorUiId.kitStatus))
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess)
 
     [<Fact>]
@@ -594,29 +555,29 @@ module KitWindowTests =
                     {
                         idle with kitSend = (idle.kitSend.started (recordingHandle cancels)).progressed (zippedFiles 2 5)
                     }
-                withKitWindow running (fun window ->
+                withKitWindow (onKitPage (running)) (fun window ->
                     Assert.StartsWith("2 / 5", textOf window ConstructorUiId.sendKitProgressText)
-                    let bar = Assert.IsType<ProgressBar>(controlById window ConstructorUiId.sendKitProgressBar)
+                    let bar = Assert.IsType<ProgressBar>(findControl window ConstructorUiId.sendKitProgressBar)
                     Assert.Equal(0.4, bar.Value, 12)
                     Assert.False(bar.IsIndeterminate, "a send that told its files must not show an indeterminate bar")
-                    Assert.Equal("Cancel", boxLabelOf window ConstructorUiId.sendKitCancelButton)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.sendKitButton))
-                withKitWindow idle (fun window ->
-                    Assert.Equal("Send kit…", boxLabelOf window ConstructorUiId.sendKitButton)
+                    Assert.Equal("Cancel", captionOf window ConstructorUiId.sendKitCancelButton)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.sendKitButton))
+                withKitWindow (onKitPage (idle)) (fun window ->
+                    Assert.Equal("Send kit…", captionOf window ConstructorUiId.sendKitButton)
                     for id in sendProgressIds do
-                        Assert.Equal<Control option>(None, tryControlById window id))
+                        Assert.Equal<Control option>(None, tryFindControl window id))
                 Assert.Empty(cancels)
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess
             let scratch = initMain () |> SceneTestFixture.kitSuccess
             try
-                withKitWindow scratch (fun window ->
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.sendKitButton)
-                    Assert.Equal("Close kit", boxLabelOf window ConstructorUiId.kitCloseButton))
+                withKitWindow (onKitPage (scratch)) (fun window ->
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.sendKitButton)
+                    Assert.Equal("Close kit", captionOf window ConstructorUiId.kitCloseButton))
             finally scratch.kit.close () |> SceneTestFixture.kitSuccess)
 
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
-    let ``pressing the kit bar's buttons sends their messages`` () : unit =
+    let ``pressing the page row's switch and the Kit page's buttons sends their messages`` () : unit =
         HeadlessSession.run (fun () ->
             let ctx = TestAppScope.freshAppContext owner
             let opened = TestAppScope.openedKitIn owner ctx.catalogueImports
@@ -625,16 +586,16 @@ module KitWindowTests =
             try
                 let model = kitWindowModel ctx opened ForwardConstructor (recordingShell shown closes)
                 withKitWindow model (fun window ->
-                    pressBox window ConstructorUiId.kitSwitchModeButton
-                    Assert.Equal("Inverse constructor", textOf window ConstructorUiId.kitModeText)
-                    Assert.Equal("Switch to Main", boxLabelOf window ConstructorUiId.kitSwitchModeButton)
-                    pressBox window ConstructorUiId.kitShowInExplorerButton
+                    clickOn window ConstructorUiId.kitSwitchModeButton
+                    Assert.Equal("Main", captionOf window ConstructorUiId.kitSwitchModeButton)
+                    clickOn window ConstructorUiId.flowKitStep
+                    clickOn window ConstructorUiId.kitShowInExplorerButton
                     Assert.Equal<FolderName list>([ opened.folder.value ], List.ofSeq shown)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitStatus)
-                    pressBox window ConstructorUiId.kitReloadChangesButton
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitStatus)
+                    clickOn window ConstructorUiId.kitReloadChangesButton
                     Assert.Equal("No kit file changed outside the app.", textOf window ConstructorUiId.kitStatus)
                     Assert.Empty(closes)
-                    pressBox window ConstructorUiId.kitCloseButton
+                    clickOn window ConstructorUiId.kitCloseButton
                     Assert.Equal(1, closes.Count)
                     Assert.Equal<FolderName list>([ opened.folder.value ], List.ofSeq shown))
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess)
@@ -674,18 +635,18 @@ module KitWindowTests =
                             archiveJobs = deferred
                     }
                 let model = kitWindowModel ctx opened ForwardConstructor shell
-                withKitWindow model (fun window ->
+                withKitWindow (onKitPage (model)) (fun window ->
                     for id in sendProgressIds do
-                        Assert.Equal<Control option>(None, tryControlById window id)
-                    pressBox window ConstructorUiId.sendKitButton
+                        Assert.Equal<Control option>(None, tryFindControl window id)
+                    clickOn window ConstructorUiId.sendKitButton
                     Assert.Equal<FileName list>([ kitZipName ], List.ofSeq suggestions)
                     Assert.Single(jobs) |> ignore
-                    let progressText = controlById window ConstructorUiId.sendKitProgressText
+                    let progressText = findControl window ConstructorUiId.sendKitProgressText
                     Assert.True(progressText.IsEffectivelyVisible, "a started send must show its progress")
                     Assert.Equal("Starting…", textOf window ConstructorUiId.sendKitProgressText)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.sendKitButton)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.sendKitButton)
                     Assert.Empty(cancels)
-                    pressBox window ConstructorUiId.sendKitCancelButton
+                    clickOn window ConstructorUiId.sendKitCancelButton
                     Assert.Equal(1, cancels.Count)
                     Assert.Single(jobs) |> ignore)
                 Assert.False(File.Exists zip.value, "a kept job writes no zip")
@@ -724,8 +685,8 @@ module KitWindowTests =
                 window.Show()
                 Dispatcher.UIThread.RunJobs()
                 // Showing activates the window: its first check finds nothing, because opening the kit recorded its stamps.
-                Assert.True((controlById window ConstructorUiId.kitBar).IsEffectivelyVisible, "the kit bar must show above the workbench")
-                Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitChangesText)
+                Assert.True((findControl window ConstructorUiId.kitBar).IsEffectivelyVisible, "the kit bar must show above the workbench")
+                Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitChangesText)
                 // Another writer (step 126) adds `E2` while the window is open.
                 let writer = KitProxy.create opened.folder
                 writer.writeExperiment e2 |> SceneTestFixture.kitSuccess
@@ -735,11 +696,11 @@ module KitWindowTests =
                 window.Activate()
                 Dispatcher.UIThread.RunJobs()
                 Assert.Contains("E2.experiment-json", textOf window ConstructorUiId.kitChangesText)
-                pressBox window ConstructorUiId.kitChangesReloadButton
-                Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitChangesText)
-                pressRibbonTab window BayNames.experiments
-                let row = controlById window (ConstructorUiId.experimentEditButton e2.id.uiKey)
-                Assert.True(row.IsEffectivelyVisible, "the reloaded kit's E2 must be a row of the collection")
+                clickOn window ConstructorUiId.kitChangesReloadButton
+                Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitChangesText)
+                clickOn window ConstructorUiId.flowExperimentsStep
+                let row = findControl window (ConstructorUiId.experimentEditButton e2.id.uiKey)
+                Assert.True(row.IsEffectivelyVisible, "the reloaded kit's E2 must be an entry of the Experiments page")
             finally
                 other.Close()
                 window.Close()
@@ -760,7 +721,8 @@ module KitWindowTests =
                 window.Show()
                 Dispatcher.UIThread.RunJobs()
                 Assert.True(File.Exists(lockFile), "the open kit must hold its lock")
-                pressBox window ConstructorUiId.kitCloseButton
+                clickOn window ConstructorUiId.flowKitStep
+                clickOn window ConstructorUiId.kitCloseButton
                 Assert.Equal(1, closings.Count)
                 Assert.False(window.IsVisible, "Close kit must close the window")
                 Assert.False(File.Exists(lockFile), "closing the constructor window must release its kit")
@@ -800,7 +762,7 @@ module KitWindowTests =
 
     /// The `CheckBox` carrying the copy toggle of `experimentId`.
     let private copyToggleOf (window : Window) (experimentId : Experiments.ExperimentId) : CheckBox =
-        Assert.IsType<CheckBox>(controlById window (ConstructorUiId.kitCopyExperimentToggle experimentId))
+        Assert.IsType<CheckBox>(findControl window (ConstructorUiId.kitCopyExperimentToggle experimentId))
 
     [<Fact>]
     let ``the copy UiIds are the stable intent-named ids`` () : unit =
@@ -823,38 +785,39 @@ module KitWindowTests =
                 let listed =
                     kitWindowModel ctx opened ForwardConstructor KitWindowShell.inert
                     |> updateTableAndElementRotation (OpenCopySource sourceFolder)
-                let sourceName =
+                let copySource =
                     match listed.kitCopyOpt with
-                    | Some copySource -> copySource.source.kitFile.name.value
+                    | Some copySource -> copySource
                     | None -> failwith "the source kit was not opened to copy from"
+                let sourceName = copySource.source.kitFile.name.value
                 try
                     let chosen = listed |> updateTableAndElementRotation (ToggleCopiedExperiment e2.id)
-                    withKitWindow chosen (fun window ->
+                    withKitWindow (onKitPage (chosen)) (fun window ->
                         Assert.Equal($"Copy from {sourceName}: choose the experiments to copy.", textOf window ConstructorUiId.kitCopySourceText)
-                        let list = Assert.IsType<ScrollViewer>(controlById window ConstructorUiId.kitCopyExperimentList)
+                        let list = Assert.IsType<ScrollViewer>(findControl window ConstructorUiId.kitCopyExperimentList)
                         Assert.Equal(160.0, list.MaxHeight)
                         let e1Toggle = copyToggleOf window e1.id
                         let e2Toggle = copyToggleOf window e2.id
-                        Assert.Equal($"E1 — {e1.description}", Assert.IsType<TextBlock>(e1Toggle.Content).Text)
+                        Assert.Equal($"E1 — {(copySource.describe e1).value}", Assert.IsAssignableFrom<TextBlock>(e1Toggle.Content).Text)
                         Assert.Equal(System.Nullable false, e1Toggle.IsChecked)
                         Assert.Equal(System.Nullable true, e2Toggle.IsChecked)
                         Assert.Contains<Visual>(list, e2Toggle.GetVisualAncestors())
-                        let copy = Assert.IsType<Border>(controlById window ConstructorUiId.kitCopyChosenButton)
-                        let cancel = Assert.IsType<Border>(controlById window ConstructorUiId.kitCopyCancelButton)
-                        Assert.Equal("Copy", boxLabelOf window ConstructorUiId.kitCopyChosenButton)
-                        Assert.Equal("Cancel", boxLabelOf window ConstructorUiId.kitCopyCancelButton)
+                        let copy = (findControl window ConstructorUiId.kitCopyChosenButton : Control)
+                        let cancel = (findControl window ConstructorUiId.kitCopyCancelButton : Control)
+                        Assert.Equal("Copy", captionOf window ConstructorUiId.kitCopyChosenButton)
+                        Assert.Equal("Cancel", captionOf window ConstructorUiId.kitCopyCancelButton)
                         let row = Assert.IsType<StackPanel>(copy.Parent)
                         Assert.Same(row, cancel.Parent)
                         Assert.Equal(Avalonia.Layout.Orientation.Horizontal, row.Orientation)
                         Assert.Equal(copy.Bounds.Top, cancel.Bounds.Top)
                         Assert.True(cancel.Bounds.Left > copy.Bounds.Right, "Cancel must sit to the right of Copy, past a gap")
-                        Assert.Equal(MaterialsWindowView.positiveBackground, Assert.IsType<SolidColorBrush>(copy.Background).Color)
-                        Assert.Equal(MaterialsWindowView.negativeBackground, Assert.IsType<SolidColorBrush>(cancel.Background).Color)
-                        Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyExperimentsButton))
-                    withKitWindow listed (fun window ->
+                        Assert.Equal(PositiveCommand.fill, UiDriver.fillOfControl copy)
+                        Assert.Equal(NegativeCommand.fill, UiDriver.fillOfControl cancel)
+                        Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyExperimentsButton))
+                    withKitWindow (onKitPage (listed)) (fun window ->
                         Assert.Equal(System.Nullable false, (copyToggleOf window e2.id).IsChecked)
-                        Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyChosenButton)
-                        Assert.Equal("Cancel", boxLabelOf window ConstructorUiId.kitCopyCancelButton))
+                        Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyChosenButton)
+                        Assert.Equal("Cancel", captionOf window ConstructorUiId.kitCopyCancelButton))
                 finally listed.closeCopySource () |> ignore
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess)
 
@@ -866,15 +829,15 @@ module KitWindowTests =
             let assertOffered (access : KitAccess) (expected : ControlAvailability) : unit =
                 let opened = openedAt folder access ctx
                 try
-                    withKitWindow (kitWindowModel ctx opened ForwardConstructor KitWindowShell.inert) (fun window ->
+                    withKitWindow (onKitPage ((kitWindowModel ctx opened ForwardConstructor KitWindowShell.inert))) (fun window ->
                         match expected with
                         | ControlOffered ->
-                            Assert.Equal("Copy experiments from another kit…", boxLabelOf window ConstructorUiId.kitCopyExperimentsButton)
+                            Assert.Equal("Copy experiments from another kit…", captionOf window ConstructorUiId.kitCopyExperimentsButton)
                         | ControlWithheld ->
-                            Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyExperimentsButton)
-                            Assert.Equal("Show in Explorer", boxLabelOf window ConstructorUiId.kitShowInExplorerButton)
+                            Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyExperimentsButton)
+                            Assert.Equal("Show in Explorer", captionOf window ConstructorUiId.kitShowInExplorerButton)
                         for id in copyPanelIds do
-                            Assert.Equal<Control option>(None, tryControlById window id))
+                            Assert.Equal<Control option>(None, tryFindControl window id))
                 finally opened.library.kit.close () |> SceneTestFixture.kitSuccess
             assertOffered ReadOnlyKitAccess ControlWithheld
             assertOffered ReadWriteKitAccess ControlOffered)
@@ -890,12 +853,13 @@ module KitWindowTests =
                 try
                     window.Show()
                     Dispatcher.UIThread.RunJobs()
-                    Assert.Equal("Send kit…", boxLabelOf window ConstructorUiId.sendKitButton)
+                    clickOn window ConstructorUiId.flowKitStep
+                    Assert.Equal("Send kit…", captionOf window ConstructorUiId.sendKitButton)
                     match expected with
                     | ControlOffered ->
-                        Assert.Equal("Copy experiments from another kit…", boxLabelOf window ConstructorUiId.kitCopyExperimentsButton)
+                        Assert.Equal("Copy experiments from another kit…", captionOf window ConstructorUiId.kitCopyExperimentsButton)
                     | ControlWithheld ->
-                        Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyExperimentsButton)
+                        Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyExperimentsButton)
                 finally
                     window.Close()
                     Dispatcher.UIThread.RunJobs()
@@ -917,22 +881,22 @@ module KitWindowTests =
                     {
                         KitWindowShell.inert with kitPicker = TestAppScope.kitPickerOf sourceFolder
                     }
-                withKitWindow (kitWindowModel ctx opened ForwardConstructor shell) (fun window ->
+                withKitWindow (onKitPage ((kitWindowModel ctx opened ForwardConstructor shell))) (fun window ->
                     for id in copyPanelIds do
-                        Assert.Equal<Control option>(None, tryControlById window id)
-                    pressBox window ConstructorUiId.kitCopyExperimentsButton
-                    Assert.True((controlById window ConstructorUiId.kitCopySourceText).IsEffectivelyVisible, "the chosen kit must open the copy panel")
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyExperimentsButton)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyChosenButton)
+                        Assert.Equal<Control option>(None, tryFindControl window id)
+                    clickOn window ConstructorUiId.kitCopyExperimentsButton
+                    Assert.True((findControl window ConstructorUiId.kitCopySourceText).IsEffectivelyVisible, "the chosen kit must open the copy panel")
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyExperimentsButton)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyChosenButton)
                     let toggleId = ConstructorUiId.kitCopyExperimentToggle e2.id
                     pressAtCentre window (copyToggleOf window e2.id) toggleId.value
                     Assert.Equal(System.Nullable true, (copyToggleOf window e2.id).IsChecked)
                     Assert.False(File.Exists copiedFile, "choosing an experiment must copy nothing yet")
-                    pressBox window ConstructorUiId.kitCopyChosenButton
+                    clickOn window ConstructorUiId.kitCopyChosenButton
                     for id in copyPanelIds do
-                        Assert.Equal<Control option>(None, tryControlById window id)
+                        Assert.Equal<Control option>(None, tryFindControl window id)
                     Assert.StartsWith("Copied 1 experiment(s)", textOf window ConstructorUiId.kitStatus)
-                    Assert.Equal("Copy experiments from another kit…", boxLabelOf window ConstructorUiId.kitCopyExperimentsButton))
+                    Assert.Equal("Copy experiments from another kit…", captionOf window ConstructorUiId.kitCopyExperimentsButton))
                 Assert.True(File.Exists copiedFile, "Copy must leave E2.experiment-json in the window's kit folder")
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess)
 
@@ -1104,10 +1068,6 @@ module KitWindowTests =
             reopened
         finally later.close () |> SceneTestFixture.kitSuccess
 
-    /// The fill of the choice box carrying `id`: the chosen one is on `positiveBackground`.
-    let private fillOf (window : Window) (id : ConstructorUiId) : Color =
-        Assert.IsType<SolidColorBrush>(Assert.IsType<Border>(controlById window id).Background).Color
-
     /// Every control carrying a mapping choice's id.
     let private choiceBoxesIn (window : Window) : Control list =
         window.GetVisualDescendants()
@@ -1167,33 +1127,39 @@ module KitWindowTests =
                     let laserUse = ConstructorUiId.kitCopyItemChoice copiedLaser600.id (MapOntoKitItem ownLaser600.id)
                     let qzAdd = ConstructorUiId.kitCopyItemChoice sourceQz.id AddCopiedItem
                     let qzUse = ConstructorUiId.kitCopyItemChoice sourceQz.id (MapOntoKitItem ownLaser600.id)
-                    withKitWindow chosen (fun window ->
-                        let list = Assert.IsType<ScrollViewer>(controlById window ConstructorUiId.kitCopyExperimentList)
+                    withKitWindow (onKitPage (chosen)) (fun window ->
+                        // Spec 0051 `.manual/003` 4.4: the mapping is a section of its own beside the experiments, in its
+                        // own bounded scroller.
+                        let list = Assert.IsType<ScrollViewer>(findControl window ConstructorUiId.kitCopyExperimentList)
                         let intro = Assert.Single(mappingIntrosIn window)
-                        Assert.Contains<Visual>(list, intro.GetVisualAncestors())
-                        let table = Assert.IsType<StackPanel>(controlById window ConstructorUiId.kitCopyItemList)
-                        Assert.Contains<Visual>(list, table.GetVisualAncestors())
+                        Assert.DoesNotContain<Visual>(list, intro.GetVisualAncestors())
+                        let table = Assert.IsType<StackPanel>(findControl window ConstructorUiId.kitCopyItemList)
+                        Assert.DoesNotContain<Visual>(list, table.GetVisualAncestors())
+                        let ownScroller = table.GetVisualAncestors() |> Seq.pick (function :? ScrollViewer as viewer -> Some viewer | _ -> None)
+                        Assert.Equal(160.0, ownScroller.MaxHeight)
                         Assert.Equal(2, table.Children.Count)
                         let lineOf (index : int) : string =
-                            Assert.IsType<TextBlock>(Assert.IsType<StackPanel>(table.Children[index]).Children[0]).Text
-                        let laserModel = (BuiltinCatalogue.itemModel ItemModels.ItemModelIds.sourcePresetItemModelId).versionId.entryReference
-                        let plateModel = (BuiltinCatalogue.itemModel ItemModels.ItemModelIds.stackSampleItemModelId).versionId.entryReference
-                        Assert.Equal($"Laser600 — {laserModel.describe}", lineOf 0)
-                        Assert.Equal($"QZ — {plateModel.describe}", lineOf 1)
+                            Assert.IsAssignableFrom<TextBlock>(Assert.IsType<StackPanel>(table.Children[index]).Children[0]).Text
+                        // Each item by its model's name and version, never its id (spec 0051 `.manual/003` 4.4; 005).
+                        let laserModel = BuiltinCatalogue.itemModel ItemModels.ItemModelIds.sourcePresetItemModelId
+                        let plateModel = BuiltinCatalogue.itemModel ItemModels.ItemModelIds.stackSampleItemModelId
+                        Assert.Equal($"Laser600 — {laserModel.entry.name.value} v{laserModel.version.value}", lineOf 0)
+                        Assert.Equal($"QZ — {plateModel.entry.name.value} v{plateModel.version.value}", lineOf 1)
                         for id, label, block in [ laserAdd, "Add", 0; laserUse, "Use Laser600", 0; qzAdd, "Add", 1; qzUse, "Use Laser600", 1 ] do
-                            Assert.Equal(label, boxLabelOf window id)
-                            Assert.Contains<Visual>(table.Children[block], (controlById window id).GetVisualAncestors())
-                        Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window laserUse)
-                        Assert.NotEqual(MaterialsWindowView.positiveBackground, fillOf window laserAdd)
-                        Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window qzAdd)
-                        Assert.NotEqual(MaterialsWindowView.positiveBackground, fillOf window qzUse)
+                            Assert.Equal(label, captionOf window id)
+                            Assert.Contains<Visual>(table.Children[block], (findControl window id).GetVisualAncestors())
+                        Assert.Equal(PositiveCommand.fill, fillOf window laserUse)
+                        Assert.NotEqual(PositiveCommand.fill, fillOf window laserAdd)
+                        Assert.Equal(PositiveCommand.fill, fillOf window qzAdd)
+                        Assert.NotEqual(PositiveCommand.fill, fillOf window qzUse)
                         let boxes = choiceBoxesIn window
                         Assert.Equal(4, List.length boxes)
+                        // Spec 0051 `.manual/003` 4.4: the choices are the mapping's own, beside the experiments.
                         for box in boxes do
-                            Assert.Contains<Visual>(list, box.GetVisualAncestors())
-                        Assert.Equal<Control option>(None, tryControlById window (ConstructorUiId.kitCopyItemChoice spareLaser600.id AddCopiedItem)))
-                    withKitWindow listed (fun window ->
-                        Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyItemList)
+                            Assert.DoesNotContain<Visual>(list, box.GetVisualAncestors())
+                        Assert.Equal<Control option>(None, tryFindControl window (ConstructorUiId.kitCopyItemChoice spareLaser600.id AddCopiedItem)))
+                    withKitWindow (onKitPage (listed)) (fun window ->
+                        Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyItemList)
                         Assert.Empty(choiceBoxesIn window)
                         Assert.Empty(mappingIntrosIn window))
                 finally listed.closeCopySource () |> ignore
@@ -1215,19 +1181,19 @@ module KitWindowTests =
                 let pressed = ConstructorUiId.kitCopyItemChoice copiedLaser600.id choice
                 let filesBefore = itemFilesIn opened.folder
                 try
-                    withKitWindow (kitWindowModel ctx opened ForwardConstructor shell) (fun window ->
-                        Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyItemList)
-                        pressBox window ConstructorUiId.kitCopyExperimentsButton
+                    withKitWindow (onKitPage ((kitWindowModel ctx opened ForwardConstructor shell))) (fun window ->
+                        Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyItemList)
+                        clickOn window ConstructorUiId.kitCopyExperimentsButton
                         let toggleId = ConstructorUiId.kitCopyExperimentToggle itemE1.id
                         pressAtCentre window (copyToggleOf window itemE1.id) toggleId.value
-                        Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window byDefault)
-                        Assert.NotEqual(MaterialsWindowView.positiveBackground, fillOf window pressed)
-                        pressBox window pressed
-                        Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window pressed)
-                        Assert.NotEqual(MaterialsWindowView.positiveBackground, fillOf window byDefault)
+                        Assert.Equal(PositiveCommand.fill, fillOf window byDefault)
+                        Assert.NotEqual(PositiveCommand.fill, fillOf window pressed)
+                        clickOn window pressed
+                        Assert.Equal(PositiveCommand.fill, fillOf window pressed)
+                        Assert.NotEqual(PositiveCommand.fill, fillOf window byDefault)
                         Assert.Equal<string list>(filesBefore, itemFilesIn opened.folder)
-                        pressBox window ConstructorUiId.kitCopyChosenButton
-                        Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.kitCopyItemList)
+                        clickOn window ConstructorUiId.kitCopyChosenButton
+                        Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.kitCopyItemList)
                         Assert.StartsWith(told, textOf window ConstructorUiId.kitStatus))
                 finally opened.library.kit.close () |> SceneTestFixture.kitSuccess
 
@@ -1263,32 +1229,40 @@ module KitWindowTests =
             | experiments, _ -> Assert.Fail $"E1 must be copied alone and resolve exactly the chosen piece, not {List.length experiments} experiment(s)"
             Assert.Equal<Set<ItemId>>(set [ ownLaser600.id; benchLaser600.id ], mapped.items |> List.map (fun item -> item.id) |> set))
 
-    /// The Main constructor's flow strip boxes, top to bottom (spec 0050 S7.2).
+    /// The Main constructor's page row, left to right: Items, Setups, Experiments and Kit (spec 0050 S7.2; spec 0051
+    /// `.manual/007` 2.1).
     let private flowStepIds : ConstructorUiId list =
-        [ ConstructorUiId.flowItemsStep; ConstructorUiId.flowSetupsStep; ConstructorUiId.flowExperimentsStep ]
+        [ ConstructorUiId.flowItemsStep; ConstructorUiId.flowSetupsStep; ConstructorUiId.flowExperimentsStep; ConstructorUiId.flowKitStep ]
 
-    /// The Inverse strip continues through Publish below Main's steps (spec 0050 S9.3, S11.5).
+    /// The Inverse row puts Data through Results between Experiments and Kit (spec 0050 S9.3, S11.5).
     let private inverseFlowStepIds : ConstructorUiId list =
-        flowStepIds
-        @ [
+        [
+            ConstructorUiId.flowItemsStep
+            ConstructorUiId.flowSetupsStep
+            ConstructorUiId.flowExperimentsStep
             ConstructorUiId.flowDataStep
             ConstructorUiId.flowUnknownsStep
             ConstructorUiId.flowPlanStep
             ConstructorUiId.flowFitStep
             ConstructorUiId.flowResultsStep
-            ConstructorUiId.flowPublishStep
+            ConstructorUiId.flowKitStep
         ]
 
-    /// The Experiments bay's pane, which carries its id as its `Name` (`Ribbon.ribbonView`).
-    let private experimentsPane : ConstructorUiId = ConstructorUiId.ribbonPane BayNames.experiments.uiKey
-
-    /// The control carrying `id` as its `Name`, as the table's canvas and a ribbon pane do.
-    let private tryNamedControl (window : Window) (id : ConstructorUiId) : Control option =
-        window.GetVisualDescendants()
-        |> Seq.tryPick (function :? Control as control when control.Name = id.value -> Some control | _ -> None)
+    /// The panel each page shows (spec 0051 `.manual/007` 2.1).
+    let private pagePanelOf (step : ConstructorFlowStep) : ConstructorUiId =
+        match step with
+        | ItemsFlowStep -> ConstructorUiId.itemsPanel
+        | SetupsFlowStep -> ConstructorUiId.setupsPagePanel
+        | ExperimentsFlowStep -> ConstructorUiId.experimentsPagePanel
+        | DataFlowStep -> ConstructorUiId.dataStepPanel
+        | UnknownsFlowStep -> ConstructorUiId.studyUnknownsPanel
+        | PlanFlowStep -> ConstructorUiId.planPanel
+        | FitFlowStep -> ConstructorUiId.studyFitPanel
+        | ResultsFlowStep -> ConstructorUiId.studyResultsPanel
+        | KitFlowStep -> ConstructorUiId.kitPagePanel
 
     let private namedControl (window : Window) (id : ConstructorUiId) : Control =
-        tryNamedControl window id
+        tryFindControl window id
         |> Option.defaultWith (fun () -> failwith $"{id.value} must be in the window")
 
     /// The control's rectangle in window coordinates.
@@ -1298,8 +1272,8 @@ module KitWindowTests =
         | None -> failwith $"{control.GetType().Name} has no position in its window"
 
     [<Fact>]
-    let ``the flow strip UiIds are the stable intent-named ids`` () : unit =
-        Assert.Equal("FlowStrip", ConstructorUiId.flowStrip.value)
+    let ``the page row UiIds are the stable intent-named ids`` () : unit =
+        Assert.Equal("PageRow", ConstructorUiId.pageRow.value)
         Assert.Equal("FlowItemsStep", ConstructorUiId.flowItemsStep.value)
         Assert.Equal("FlowSetupsStep", ConstructorUiId.flowSetupsStep.value)
         Assert.Equal("FlowExperimentsStep", ConstructorUiId.flowExperimentsStep.value)
@@ -1308,7 +1282,7 @@ module KitWindowTests =
         Assert.Equal("FlowPlanStep", ConstructorUiId.flowPlanStep.value)
         Assert.Equal("FlowFitStep", ConstructorUiId.flowFitStep.value)
         Assert.Equal("FlowResultsStep", ConstructorUiId.flowResultsStep.value)
-        Assert.Equal("FlowPublishStep", ConstructorUiId.flowPublishStep.value)
+        Assert.Equal("FlowKitStep", ConstructorUiId.flowKitStep.value)
         Assert.Equal("DataStepPanel", ConstructorUiId.dataStepPanel.value)
         Assert.Equal("DataSplitFileButton", ConstructorUiId.dataSplitFileButton.value)
         Assert.Equal<ConstructorUiId list>(inverseFlowStepIds, ConstructorFlowStep.all |> List.map _.flowUiId)
@@ -1322,10 +1296,10 @@ module KitWindowTests =
         Assert.Equal<ConstructorUiId>(ConstructorUiId.flowPlanStep, PlanFlowStep.flowUiId)
         Assert.Equal<ConstructorUiId>(ConstructorUiId.flowFitStep, FitFlowStep.flowUiId)
         Assert.Equal<ConstructorUiId>(ConstructorUiId.flowResultsStep, ResultsFlowStep.flowUiId)
-        Assert.Equal<ConstructorUiId>(ConstructorUiId.flowPublishStep, PublishFlowStep.flowUiId)
+        Assert.Equal<ConstructorUiId>(ConstructorUiId.flowKitStep, KitFlowStep.flowUiId)
 
     [<Fact>]
-    let ``the flow strip shows Items, Setups and Experiments left of the surface its step shows`` () : unit =
+    let ``the page row holds each page's button left to right above the page it shows, the shown one chosen`` () : unit =
         HeadlessSession.run (fun () ->
             let ctx = TestAppScope.freshAppContext owner
             let opened = TestAppScope.openedKitIn owner ctx.catalogueImports
@@ -1333,142 +1307,64 @@ module KitWindowTests =
                 let loaded = kitWindowModel ctx opened ForwardConstructor KitWindowShell.inert
                 Assert.Equal<ConstructorFlowStep>(SetupsFlowStep, loaded.flowStep)
                 let inverse = kitWindowModel ctx opened InverseConstructor KitWindowShell.inert
-                // Shows the window over `model` on `step`, checks its constructor's strip against the surface `surfaceOf`
-                // finds, then runs `check`.
-                let onStepOf
-                    (model : TableAndElementRotationModel)
-                    (step : ConstructorFlowStep)
-                    (surfaceOf : Window -> Control)
-                    (check : Window -> unit)
-                    : unit =
+                for model in [ loaded; inverse ] do
                     let steps = ConstructorFlowStep.stepsOf model.constructorMode
-                    let stripIds, labels =
+                    let rowIds, labels =
                         match model.constructorMode with
-                        | ForwardConstructor -> flowStepIds, [ "Items"; "Setups"; "Experiments" ]
+                        | ForwardConstructor -> flowStepIds, [ "Items"; "Setups"; "Experiments"; "Kit" ]
                         | InverseConstructor ->
-                            inverseFlowStepIds, [ "Items"; "Setups"; "Experiments"; "Data"; "Unknowns"; "Plan"; "Fit"; "Results"; "Publish" ]
-                    withKitWindow (model |> updateTableAndElementRotation (ShowFlowStep step)) (fun window ->
-                        let strip = Assert.IsType<Border>(Assert.Single(controlsById window ConstructorUiId.flowStrip))
-                        let boxes = stripIds |> List.map (controlById window)
-                        for box in boxes do
-                            Assert.Contains<Visual>(strip, box.GetVisualAncestors())
-                        Assert.Equal<string list>(labels, stripIds |> List.map (boxLabelOf window))
-                        let rects = boxes |> List.map (windowRectOf window)
-                        for upper, lower in List.pairwise rects do
-                            Assert.True(upper.Bottom <= lower.Top, $"the strip's boxes must stand top to bottom: {upper} above {lower}")
-                        let surface = surfaceOf window
-                        Assert.True(surface.IsEffectivelyVisible, "the step's surface must be visible")
-                        let surfaceRect = windowRectOf window surface
-                        for rect in rects do
-                            Assert.True(rect.Right <= surfaceRect.Left, $"the strip's box {rect} must sit left of the surface {surfaceRect}")
-                        for shown in steps do
-                            if shown = step then
-                                Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window shown.flowUiId)
-                            else
-                                Assert.NotEqual(MaterialsWindowView.positiveBackground, fillOf window shown.flowUiId)
-                        check window)
-                let onStep : ConstructorFlowStep -> (Window -> Control) -> (Window -> unit) -> unit = onStepOf loaded
-                // Spec 0050 S9.3: measured data are the Inverse constructor's alone, so the Main strip has no Data box.
-                let noDataBox (window : Window) : unit =
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.flowDataStep)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.flowUnknownsStep)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.flowPlanStep)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.flowFitStep)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.flowResultsStep)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.flowPublishStep)
-                onStep SetupsFlowStep (fun window -> namedControl window ConstructorUiId.tableElementCanvas) (fun window ->
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel)
-                    Assert.Equal<Control option>(None, tryNamedControl window experimentsPane)
-                    noDataBox window)
-                onStep ItemsFlowStep (fun window -> controlById window ConstructorUiId.itemsPanel) (fun window ->
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
-                    Assert.Equal<Control option>(None, tryNamedControl window experimentsPane)
-                    noDataBox window)
-                onStep ExperimentsFlowStep (fun window -> namedControl window experimentsPane) (fun window ->
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel)
-                    noDataBox window)
-                // The Inverse strip adds Data below Experiments, and its step shows the Data step alone.
-                onStepOf inverse ExperimentsFlowStep (fun window -> namedControl window experimentsPane) (fun window ->
-                    let experimentsBox = windowRectOf window (controlById window ConstructorUiId.flowExperimentsStep)
-                    let dataBox = windowRectOf window (controlById window ConstructorUiId.flowDataStep)
-                    Assert.True(experimentsBox.Bottom <= dataBox.Top, $"Data {dataBox} must stand below Experiments {experimentsBox}")
-                    let unknownsBox = windowRectOf window (controlById window ConstructorUiId.flowUnknownsStep)
-                    Assert.True(dataBox.Bottom <= unknownsBox.Top, $"Unknowns {unknownsBox} must stand below Data {dataBox}")
-                    let planBox = windowRectOf window (controlById window ConstructorUiId.flowPlanStep)
-                    Assert.True(unknownsBox.Bottom <= planBox.Top, $"Plan {planBox} must stand below Unknowns {unknownsBox}")
-                    let fitBox = windowRectOf window (controlById window ConstructorUiId.flowFitStep)
-                    Assert.True(planBox.Bottom <= fitBox.Top, $"Fit {fitBox} must stand below Plan {planBox}")
-                    let resultsBox = windowRectOf window (controlById window ConstructorUiId.flowResultsStep)
-                    Assert.True(fitBox.Bottom <= resultsBox.Top, $"Results {resultsBox} must stand below Fit {fitBox}")
-                    let publishBox = windowRectOf window (controlById window ConstructorUiId.flowPublishStep)
-                    Assert.True(resultsBox.Bottom <= publishBox.Top, $"Publish {publishBox} must stand below Results {resultsBox}")
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.dataStepPanel))
-                onStepOf inverse DataFlowStep (fun window -> controlById window ConstructorUiId.dataStepPanel) (fun window ->
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
-                    Assert.Equal<Control option>(None, tryNamedControl window experimentsPane)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel))
-                onStepOf inverse UnknownsFlowStep (fun window -> controlById window ConstructorUiId.studyUnknownsPanel) (fun window ->
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.dataStepPanel)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel))
-                onStepOf inverse PlanFlowStep (fun window -> controlById window ConstructorUiId.planPanel) (fun window ->
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.studyUnknownsPanel)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.studyFitPanel)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel))
-                onStepOf inverse FitFlowStep (fun window -> controlById window ConstructorUiId.studyFitPanel) (fun window ->
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.planPanel)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.studyUnknownsPanel)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel))
-                onStepOf inverse ResultsFlowStep (fun window -> controlById window ConstructorUiId.studyResultsPanel) (fun window ->
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.studyFitPanel)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel))
-                onStepOf inverse PublishFlowStep (fun window -> controlById window ConstructorUiId.studyPublishPanel) (fun window ->
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.studyResultsPanel)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel))
+                            inverseFlowStepIds, [ "Items"; "Setups"; "Experiments"; "Data"; "Unknowns"; "Plan"; "Fit"; "Results"; "Kit" ]
+                    Assert.Equal<ConstructorUiId list>(rowIds, steps |> List.map _.flowUiId)
+                    for step in steps do
+                        withKitWindow (model |> updateTableAndElementRotation (ShowFlowStep step)) (fun window ->
+                            let row = (Assert.Single(controlsWithId window ConstructorUiId.pageRow) : Control)
+                            let buttons = rowIds |> List.map (findControl window)
+                            for button in buttons do
+                                Assert.Contains<Visual>(row, button.GetVisualAncestors())
+                            Assert.Equal<string list>(labels, rowIds |> List.map (captionOf window))
+                            let rects = buttons |> List.map (windowRectOf window)
+                            for before, after in List.pairwise rects do
+                                let sameLine = abs (before.Top - after.Top) < 1.0
+                                Assert.True(
+                                    (sameLine && before.Right <= after.Left) || after.Top >= before.Bottom,
+                                    $"the row's buttons must run left to right, then wrap: {before} before {after}")
+                            let surface = findControl window (pagePanelOf step)
+                            Assert.True(surface.IsEffectivelyVisible, $"{step.caption.value} must show its page")
+                            let surfaceRect = windowRectOf window surface
+                            for rect in rects do
+                                Assert.True(rect.Bottom <= surfaceRect.Top + 1.0, $"the row's button {rect} must stand above the page {surfaceRect}")
+                            for other in steps |> List.filter (fun other -> other <> step) do
+                                Assert.Equal<Control option>(None, tryFindControl window (pagePanelOf other))
+                            for shown in steps do
+                                if shown = step then
+                                    Assert.Equal(PositiveCommand.fill, fillOf window shown.flowUiId)
+                                else
+                                    Assert.NotEqual(PositiveCommand.fill, fillOf window shown.flowUiId))
+                // Spec 0050 S9.3: measured data are the Inverse constructor's alone, so the Main row has no Data page.
+                withKitWindow loaded (fun window ->
+                    for id in [ ConstructorUiId.flowDataStep; ConstructorUiId.flowUnknownsStep; ConstructorUiId.flowPlanStep; ConstructorUiId.flowFitStep; ConstructorUiId.flowResultsStep ] do
+                        Assert.Equal<Control option>(None, tryFindControl window id))
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess)
 
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
-    let ``pressing the flow strip's steps shows the Items panel, the Experiments bay and the table`` () : unit =
+    let ``pressing the page row's buttons shows the Items, Experiments, Setups and Kit pages`` () : unit =
         HeadlessSession.run (fun () ->
             let ctx = TestAppScope.freshAppContext owner
             let opened = TestAppScope.openedKitIn owner ctx.catalogueImports
             try
                 withKitWindow (kitWindowModel ctx opened ForwardConstructor KitWindowShell.inert) (fun window ->
-                    let openingTable = namedControl window ConstructorUiId.tableElementCanvas
-                    Assert.True(openingTable.IsEffectivelyVisible, "the window must open on the table")
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel)
-
-                    pressBox window ConstructorUiId.flowItemsStep
-                    Assert.True((controlById window ConstructorUiId.itemsPanel).IsEffectivelyVisible, "Items must show the Items panel")
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
-                    Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window ConstructorUiId.flowItemsStep)
-
-                    pressBox window ConstructorUiId.flowExperimentsStep
-                    Assert.True((namedControl window experimentsPane).IsEffectivelyVisible, "Experiments must show the Experiments bay")
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel)
-                    Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window ConstructorUiId.flowExperimentsStep)
-                    // Spec 0050 S7.2: leaving Items recreates the workbench; Setups ↔ Experiments keeps it.
-                    let experimentsTable = namedControl window ConstructorUiId.tableElementCanvas
-                    Assert.NotSame(openingTable, experimentsTable)
-
-                    pressBox window ConstructorUiId.flowSetupsStep
-                    let setupsTable = namedControl window ConstructorUiId.tableElementCanvas
-                    Assert.True(setupsTable.IsEffectivelyVisible, "Setups must show the table")
-                    Assert.Same(experimentsTable, setupsTable)
-                    Assert.Equal<Control option>(None, tryNamedControl window experimentsPane)
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.itemsPanel)
-                    Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window ConstructorUiId.flowSetupsStep))
+                    Assert.True((findControl window ConstructorUiId.setupsPagePanel).IsEffectivelyVisible, "the window must open on the Setups page")
+                    for step in [ ItemsFlowStep; ExperimentsFlowStep; SetupsFlowStep; KitFlowStep ] do
+                        clickOn window step.flowUiId
+                        Assert.True((findControl window (pagePanelOf step)).IsEffectivelyVisible, $"{step.caption.value} must show its page")
+                        Assert.Equal(PositiveCommand.fill, fillOf window step.flowUiId))
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess)
 
     /// Spec 0050 S9.3: the Inverse constructor's Data step holds each experiment's data file and the split verb.
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
-    let ``pressing the Data step shows the data files and the Split a file by key button`` () : unit =
+    let ``pressing the Data page shows its matrix, an experiment's Edit its Attach data file…, and Split a file by key…`` () : unit =
         HeadlessSession.run (fun () ->
             let ctx = TestAppScope.freshAppContext owner
             let folder = TestAppScope.freshKitFolder owner
@@ -1480,21 +1376,26 @@ module KitWindowTests =
                 let model = kitWindowModel ctx opened InverseConstructor KitWindowShell.inert
                 Assert.Equal<Experiments.Experiment list>([ storedExperiment ], model.experimentCollection.experiments)
                 withKitWindow model (fun window ->
-                    Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.dataStepPanel)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.dataStepPanel)
 
-                    pressBox window ConstructorUiId.flowDataStep
-                    Assert.True((controlById window ConstructorUiId.dataStepPanel).IsEffectivelyVisible, "Data must show the Data step")
-                    Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window ConstructorUiId.flowDataStep)
-                    Assert.Equal<Control option>(None, tryNamedControl window ConstructorUiId.tableElementCanvas)
+                    clickOn window ConstructorUiId.flowDataStep
+                    Assert.True((findControl window ConstructorUiId.dataStepPanel).IsEffectivelyVisible, "Data must show the Data step")
+                    Assert.Equal(PositiveCommand.fill, fillOf window ConstructorUiId.flowDataStep)
+                    Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.tableElementCanvas)
+                    // Spec 0051 `.manual/007` 7.2: the experiment's entry opens its data; its Edit attaches a file.
                     let attachId = ConstructorUiId.attachDataFile storedExperiment.id
-                    let attach = controlById window attachId
+                    Assert.Equal<Control option>(None, tryFindControl window attachId)
+                    clickOn window (ConstructorUiId.experimentMatrixEntry storedExperiment.id)
+                    clickOn window ConstructorUiId.pageEditButton
+                    let attach = findControl window attachId
                     Assert.True(attach.IsEffectivelyVisible, $"{attachId.value} must show in the Data step")
                     Assert.True(attach.IsEnabled, $"{attachId.value} must be enabled over a read-write kit")
-                    Assert.Equal("Attach data file…", boxLabelOf window attachId)
-                    let split = controlById window ConstructorUiId.dataSplitFileButton
+                    Assert.Equal("Attach data file…", captionOf window attachId)
+                    clickOn window ConstructorUiId.pageCancelButton
+                    let split = findControl window ConstructorUiId.dataSplitFileButton
                     Assert.True(split.IsEffectivelyVisible, "Split a file by key… must show in the Data step")
                     Assert.True(split.IsEnabled, "Split a file by key… must be enabled over a read-write kit")
-                    Assert.Equal("Split a file by key…", boxLabelOf window ConstructorUiId.dataSplitFileButton))
+                    Assert.Equal("Split a file by key…", captionOf window ConstructorUiId.dataSplitFileButton))
             finally opened.library.kit.close () |> SceneTestFixture.kitSuccess)
 
     /// The add form's offer of the shipped circular polarizer model, a standalone item model (spec 0050 S7.2).
@@ -1504,7 +1405,7 @@ module KitWindowTests =
     /// Presses the box carrying `id` at the centre of its part inside the window and every viewer around it, where a user
     /// reaches it: in the headless font an offer's caption makes its box wider than the window.
     let private pressShownPart (window : Window) (id : ConstructorUiId) : unit =
-        let pressed = Assert.IsType<Border>(controlById window id)
+        let pressed = (findControl window id : Control)
         Assert.True(pressed.IsEffectivelyVisible, $"{id.value} must be visible")
         pressed.BringIntoView() |> ignore
         Dispatcher.UIThread.RunJobs()
@@ -1525,8 +1426,8 @@ module KitWindowTests =
     /// The Items panel shows the row of `item`, under its model's caption.
     let private assertItemRowShown (window : Window) (item : Item) : unit =
         let id = ConstructorUiId.kitItemRow item.id
-        Assert.True((controlById window id).IsEffectivelyVisible, $"{id.value} must show in the Items panel")
-        Assert.Equal(cpl1RowCaption, boxLabelOf window id)
+        Assert.True((findControl window id).IsEffectivelyVisible, $"{id.value} must show in the Items panel")
+        Assert.Equal(cpl1RowCaption, captionOf window id)
 
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
@@ -1540,14 +1441,25 @@ module KitWindowTests =
                 try
                     window.Show()
                     Dispatcher.UIThread.RunJobs()
-                    pressBox window ConstructorUiId.flowItemsStep
-                    pressBox window ConstructorUiId.addItemButton
-                    pressShownPart window circularOffer
-                    Assert.Equal(MaterialsWindowView.positiveBackground, fillOf window circularOffer)
-                    let field = Assert.IsType<TextBox>(controlById window ConstructorUiId.newItemLabelField)
+                    clickOn window ConstructorUiId.flowItemsStep
+                    // Spec 0051 `.manual/007` 4.3: New item… opens the model chooser in a window of its own.
+                    let windows = ResizeArray<Window>()
+                    use _sub =
+                        Window.WindowOpenedEvent.Raised
+                        |> Observable.subscribe (fun (struct (sender, _args)) ->
+                            match sender with
+                            | :? Window as shownWindow -> windows.Add shownWindow
+                            | _ -> ())
+                    clickOn window ConstructorUiId.newItemButton
+                    let chooser = Assert.Single(windows |> Seq.filter (UiDriver.hasId ConstructorUiId.itemModelChooserWindow.value))
+                    pressShownPart chooser circularOffer
+                    Assert.Equal(PositiveCommand.fill, fillOf chooser circularOffer)
+                    clickOn chooser ConstructorUiId.itemModelChooserChooseButton
+                    Assert.False(chooser.IsVisible, "Choose must close the chooser")
+                    let field = Assert.IsType<TextBox>(findControl window ConstructorUiId.newItemLabelField)
                     field.Text <- "CPL1"
                     Dispatcher.UIThread.RunJobs()
-                    pressBox window ConstructorUiId.addItemConfirmButton
+                    clickOn window ConstructorUiId.pageSaveButton
                     // Spec 0050 S7.2, step 239: the window mints with the system provider, so the kit names CPL1's id.
                     let added : Item = Assert.Single(opened.library.kit.proxy.readItems () |> SceneTestFixture.kitSuccess)
                     Assert.Equal<ItemLabel>(ItemLabel "CPL1", added.label)
@@ -1564,8 +1476,8 @@ module KitWindowTests =
             try
                 reopened.Show()
                 Dispatcher.UIThread.RunJobs()
-                Assert.Equal<Control option>(None, tryControlById reopened (ConstructorUiId.kitItemRow cpl1.id))
-                pressBox reopened ConstructorUiId.flowItemsStep
+                Assert.Equal<Control option>(None, tryFindControl reopened (ConstructorUiId.kitItemRow cpl1.id))
+                clickOn reopened ConstructorUiId.flowItemsStep
                 assertItemRowShown reopened cpl1
             finally
                 reopened.Close()
@@ -1635,12 +1547,14 @@ module KitWindowTests =
 
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
-    let ``acceptance: in a kit window, Record experiment twice, a chip swap and Record experiment again write two setups and three experiments, and the reopened window lists them`` () : unit =
+    let ``acceptance: in a kit window, two experiments over a setup, a copy of it with a swapped item and an experiment over the copy write two setups and three experiments, and the reopened window lists them`` () : unit =
+        // Spec 0051 `.manual/007` 5.5, 6.4, 6.5, D9: Copy… then Edit is how a setup's item is swapped; New experiment
+        // over a setup another experiment uses asks first.
         HeadlessSession.run (fun () ->
             let ctx = TestAppScope.freshAppContext owner
             let folder = TestAppScope.freshKitFolder owner
             let bench = SetupName "Bench"
-            let swappedBench = SetupName "Bench (2)"
+            let swappedBench = SetupName "Bench # 1"
             let objectRole = ObjectSlotRole (SlotPosition 1)
             let opened = openedAt folder ReadWriteKitAccess ctx
             let pieces =
@@ -1672,22 +1586,41 @@ module KitWindowTests =
                         |> updateTableAndElementRotation (SetSetupName (ControlCaption "Bench"))
                         |> updateTableAndElementRotation CreateSetup
                         |> updateTableAndElementRotation (ExpChooseElement polarizer)
+                        // Spec 0051 `.manual/003` 3.8: the sample's add opened its chip; the bar starts with all closed.
+                        |> fun model ->
+                            match model.slotChipOpenOpt with
+                            | Some openId -> model |> updateTableAndElementRotation (ToggleSlotChip openId)
+                            | None -> model
                     Assert.Equal<ConstructorFlowStep>(SetupsFlowStep, ready.flowStep)
                     Assert.Equal<SetupName option>(Some bench, ready.activeSetupOpt |> Option.map (fun setup -> setup.name))
                     withKitWindow ready (fun window ->
-                        pressBox window ConstructorUiId.recordExperimentButton
-                        pressBox window ConstructorUiId.recordExperimentButton
-                        Assert.Equal("Recorded E2 over 'Bench' revision 1.", textOf window ConstructorUiId.kitStatus)
-                        pressBox window (ConstructorUiId.slotChip objectRole)
-                        pressBox window (ConstructorUiId.slotChipChoice objectRole held.qz2)
-                        Assert.Equal("Created setup 'Bench (2)' by the swap.", textOf window ConstructorUiId.kitStatus)
-                        Assert.Equal("Obj 1: QZ2 @ 0° ▾", boxLabelOf window (ConstructorUiId.slotChip objectRole))
-                        pressBox window ConstructorUiId.recordExperimentButton
-                        Assert.Equal("Recorded E3 over 'Bench (2)' revision 1.", textOf window ConstructorUiId.kitStatus))
+                        let candidate = ConstructorUiId.experimentCandidate polarizer.uiKey
+                        let createExperiment () : unit =
+                            clickOn window ConstructorUiId.newExperimentButton
+                            clickOn window candidate
+                            clickOn window ConstructorUiId.pageSaveButton
+                        clickOn window ConstructorUiId.flowExperimentsStep
+                        createExperiment ()
+                        Assert.Equal("Created experiment 'E1'.", textOf window ConstructorUiId.kitStatus)
+                        createExperiment ()
+                        clickOn window ConstructorUiId.sameSetupOkButton
+                        Assert.Equal("Created experiment 'E2'.", textOf window ConstructorUiId.kitStatus)
+                        // The copy is chosen once created; its Edit swaps the sample's item, and Save writes it.
+                        clickOn window ConstructorUiId.flowSetupsStep
+                        clickOn window ConstructorUiId.copySetupButton
+                        clickOn window ConstructorUiId.pageSaveButton
+                        clickOn window ConstructorUiId.pageEditButton
+                        clickOn window (ConstructorUiId.slotChip objectRole)
+                        clickOn window (ConstructorUiId.slotChipChoice objectRole held.qz2)
+                        Assert.Equal("Obj 1: QZ2 @ 0° ▾", captionOf window (ConstructorUiId.slotChip objectRole))
+                        clickOn window ConstructorUiId.pageSaveButton
+                        clickOn window ConstructorUiId.flowExperimentsStep
+                        createExperiment ()
+                        Assert.Equal("Created experiment 'E3'.", textOf window ConstructorUiId.kitStatus))
                     held
                 finally opened.library.kit.close () |> SceneTestFixture.kitSuccess
 
-            Assert.Equal<string list>([ "Bench (2).setup-json"; "Bench.setup-json" ], kitFilesIn folder "*.setup-json")
+            Assert.Equal<string list>([ "Bench # 1.setup-json"; "Bench.setup-json" ], kitFilesIn folder "*.setup-json")
             Assert.Equal<string list>(
                 [ "E1.experiment-json"; "E2.experiment-json"; "E3.experiment-json" ], kitFilesIn folder "*.experiment-json")
             let written = reopenedCopy folder
@@ -1700,7 +1633,7 @@ module KitWindowTests =
             Assert.Equal<ItemId option>(Some pieces.qz, sampleHeldIn bench)
             Assert.Equal<ItemId option>(Some pieces.qz2, sampleHeldIn swappedBench)
             Assert.Equal<string list>(
-                [ "E1 over 'Bench' revision 1"; "E2 over 'Bench' revision 1"; "E3 over 'Bench (2)' revision 1" ],
+                [ "E1 over 'Bench' revision 1"; "E2 over 'Bench' revision 1"; "E3 over 'Bench # 1' revision 1" ],
                 written.experiments |> List.map (fun experiment -> $"{experiment.name.value} over {experiment.setup.describe}"))
             let reopened = openedAt folder ReadWriteKitAccess ctx
             try
@@ -1709,13 +1642,15 @@ module KitWindowTests =
                 Assert.Equal<SetupName list>([ bench; swappedBench ], reloaded.kitSetups |> List.map (fun setup -> setup.name))
                 Assert.Equal<Experiments.ExperimentId list>(
                     experimentIds, reloaded.experimentCollection.experiments |> List.map (fun experiment -> experiment.id))
-                withKitWindow (reloaded |> updateTableAndElementRotation (ShowFlowStep ExperimentsFlowStep)) (fun window ->
+                // The saved setups are the Setups step's, the experiments the Experiments step's (spec 0051 `.manual/003` 3.2).
+                withKitWindow (reloaded |> updateTableAndElementRotation (ShowFlowStep SetupsFlowStep)) (fun window ->
                     for name in [ bench; swappedBench ] do
                         let id = ConstructorUiId.savedSetup name
-                        Assert.True((controlById window id).IsEffectivelyVisible, $"{id.value} must show in the reopened window")
+                        Assert.True((findControl window id).IsEffectivelyVisible, $"{id.value} must show in the reopened window"))
+                withKitWindow (reloaded |> updateTableAndElementRotation (ShowFlowStep ExperimentsFlowStep)) (fun window ->
                     for experimentId in experimentIds do
                         let id = ConstructorUiId.experimentEditButton experimentId.uiKey
-                        Assert.True((controlById window id).IsEffectivelyVisible, $"{id.value} must show in the reopened window"))
+                        Assert.True((findControl window id).IsEffectivelyVisible, $"{id.value} must show in the reopened window"))
             finally reopened.library.kit.close () |> SceneTestFixture.kitSuccess)
 
     /// Types `text` into the field carrying `id` as its `Name`, as the bay's committing fields do, and commits it with
@@ -1755,23 +1690,31 @@ module KitWindowTests =
                         (pointOf (slotOfKind Placement.LightSource)).x < (pointOf sampleSlot).x
                         && (pointOf sampleSlot).x < (pointOf (slotOfKind Placement.Detector)).x,
                         "the sample must stand between the seeded source and detector")
-                    let bay = plated |> updateTableAndElementRotation (ShowFlowStep ExperimentsFlowStep)
+                    // Spec 0051 `.manual/007` 6.4: a new experiment is made over the chosen setup, so the table is one first.
+                    let bay =
+                        plated
+                        |> updateTableAndElementRotation (SetSetupName (ControlCaption "Plate bench"))
+                        |> updateTableAndElementRotation CreateSetup
+                        |> updateTableAndElementRotation (ShowFlowStep ExperimentsFlowStep)
                     Assert.Empty(bay.experimentCollection.experiments)
                     let candidate = ConstructorUiId.experimentCandidate sampleSlot.id.uiKey
                     withKitWindow bay (fun window ->
-                        pressBox window candidate
-                        pressBox window (ConstructorUiId.experimentVariable ExperimentControls.VaryR2.uiKey)
-                        pressBox window ConstructorUiId.experimentAddScanAxisButton
-                        pressBox window candidate
-                        pressBox window (ConstructorUiId.experimentVariable ExperimentControls.VaryR1.uiKey)
-                        pressBox window ConstructorUiId.experimentAddButton
-                        pressBox window (ConstructorUiId.experimentRoleChoice Experiments.CalibrationRun.uiKey)
+                        clickOn window ConstructorUiId.newExperimentButton
+                        clickOn window candidate
+                        clickOn window (ConstructorUiId.experimentVariable ExperimentControls.VaryR2.uiKey)
+                        clickOn window ConstructorUiId.experimentAddScanAxisButton
+                        clickOn window candidate
+                        clickOn window (ConstructorUiId.experimentVariable ExperimentControls.VaryR1.uiKey)
+                        clickOn window ConstructorUiId.pageSaveButton
+                        Assert.Equal("Created experiment 'E1'.", textOf window ConstructorUiId.kitStatus)
+                        // Spec 0051 `.manual/007` 6.3: the role, session and notes are its Edit's, written at Save.
+                        clickOn window ConstructorUiId.pageEditButton
+                        clickOn window (ConstructorUiId.experimentRoleChoice Experiments.CalibrationRun.uiKey)
                         typeCommitted window ConstructorUiId.experimentSessionField "Day 1"
                         typeCommitted window ConstructorUiId.experimentNotesField "LR re-seated"
-                        match tryControlById window ConstructorUiId.kitStatus with
-                        | Some status -> Assert.Fail $"no kit write may be refused: {Assert.IsType<TextBlock>(status).Text}"
-                        | None -> ()
-                        Assert.Equal("no data", textOf window (ConstructorUiId.experimentRowBadge e1.uiKey)))
+                        clickOn window ConstructorUiId.pageSaveButton
+                        Assert.Equal("Saved the experiment.", textOf window ConstructorUiId.kitStatus)
+                        Assert.Equal("E1 [Calibration] — no data", captionOf window (ConstructorUiId.experimentEditButton e1.uiKey)))
                     sampleSlot.id
                 finally opened.library.kit.close () |> SceneTestFixture.kitSuccess
 
@@ -1854,9 +1797,9 @@ module KitWindowTests =
                 Assert.True(wizard.IsVisible, "the import wizard must show over the window")
                 Assert.Equal(ConstructorUiId.importWizardWindow.value, AutomationProperties.GetAutomationId wizard)
                 let phoneRoiChoice = ConstructorUiId.importWizardProfileChoice ImportProfileName.phoneRoiCsv.uiKey
-                pressAtCentre wizard (controlById wizard phoneRoiChoice) phoneRoiChoice.value
+                pressAtCentre wizard (findControl wizard phoneRoiChoice) phoneRoiChoice.value
                 Assert.True(wizard.IsVisible, "choosing a profile must keep the wizard open")
-                pressAtCentre wizard (controlById wizard ConstructorUiId.importWizardAttachButton) ConstructorUiId.importWizardAttachButton.value
+                pressAtCentre wizard (findControl wizard ConstructorUiId.importWizardAttachButton) ConstructorUiId.importWizardAttachButton.value
 
                 Assert.False(wizard.IsVisible, "Attach must close the wizard")
                 Assert.Empty host.OwnedWindows
@@ -1876,7 +1819,7 @@ module KitWindowTests =
                 Assert.Equal<Experiments.ExperimentId>(e1Id, storedE1.id)
                 Assert.Equal<MappedAttachment option>(Some expected, storedE1.dataOpt)
                 Assert.Equal("validated (2 points)", (model.dataBadgeOf e1).text)
-                Assert.Equal<ControlCaption option>(None, model.kitStatus)
+                Assert.Equal<ControlCaption option>(None, model.kitRefusalOpt)
             finally
                 for window in List.ofSeq host.OwnedWindows do
                     window.Close()
@@ -1984,7 +1927,7 @@ module KitWindowTests =
                     |> withOfferAdded (ControlCaption "QZ2") (plateOffer Library.SampleIds.glassPlate2mmId)
                     |> withOfferAdded (ControlCaption "Laser") (sourceOffer Library.PresetIds.heNe633)
                     |> withOfferAdded (ControlCaption "LPd") linearPolarizerOffer
-                Assert.Equal<ControlCaption option>(None, stocked.kitStatus)
+                Assert.Equal<ControlCaption option>(None, stocked.kitRefusalOpt)
                 Assert.Equal<ItemLabel list>(
                     [ "LP1"; "QZ"; "QZ2"; "Laser"; "LPd" ] |> List.map ItemLabel |> List.sort,
                     stocked.kitItems |> List.map (fun item -> item.label) |> List.sort)
@@ -2021,7 +1964,7 @@ module KitWindowTests =
                         DetectorSlotRole (SlotPosition 1), tableSlotIdOf Placement.Detector recorded
                     ],
                     SetupSlot.inLightOrder recorded.elements |> List.map (fun roled -> roled.role, roled.slot.id))
-                Assert.Equal<ControlCaption option>(None, recorded.kitStatus)
+                Assert.Equal<ControlCaption option>(None, recorded.kitRefusalOpt)
                 Assert.Equal<SetupReference list>([ e1Setup ], recorded.kitSetups |> List.map (fun setup -> setup.reference))
                 let recordedE1 = Assert.Single recorded.experimentCollection.experiments
                 Assert.Equal<Experiments.ExperimentId>(e1Id, recordedE1.id)
@@ -2050,16 +1993,16 @@ module KitWindowTests =
 
                 withDispatchingKitWindow recorded (fun mounted ->
                     let window = mounted.window
-                    pressBox window ConstructorUiId.flowDataStep
-                    let panel = controlById window ConstructorUiId.dataStepPanel
+                    clickOn window ConstructorUiId.flowDataStep
+                    let panel = findControl window ConstructorUiId.dataStepPanel
                     Assert.True(panel.IsEffectivelyVisible, "Data must show the Data step")
 
                     // Spec 0050 S9.3: what the split wizard's Split sends (step 321).
                     mounted.dispatch (SplitByColumn (labFile, ImportProfileName.phoneRoiCsv))
-                    let keyColumn = controlById window ConstructorUiId.dataSplitKeyColumn
+                    let keyColumn = findControl window ConstructorUiId.dataSplitKeyColumn
                     Assert.True(keyColumn.IsEffectivelyVisible, "the split must name its key column")
-                    pressBox window (ConstructorUiId.dataSplitOfferToggle createdKey)
-                    pressBox window ConstructorUiId.dataSplitApplyButton
+                    clickOn window (ConstructorUiId.dataSplitOfferToggle createdKey)
+                    clickOn window ConstructorUiId.dataSplitApplyButton
 
                     Assert.Equal(
                         $"Attached {leaf} to 2 experiment(s): 1 matched, 1 created with 1 new setup(s); 2 group(s) left unattached.",
@@ -2084,9 +2027,11 @@ module KitWindowTests =
                         }
                     Assert.Equal<MappedAttachment>(expectedCreated, mappedOf created)
 
-                    // The matrix entry reviews E1: its two points, each in its row.
-                    pressBox window (ConstructorUiId.experimentMatrixEntry e1Id)
-                    let review = controlById window ConstructorUiId.dataReviewPanel
+                    // The matrix entry opens E1's data; its Edit lists its two points, each in its row (spec 0051
+                    // `.manual/007` 7.2, 7.3).
+                    clickOn window (ConstructorUiId.experimentMatrixEntry e1Id)
+                    clickOn window ConstructorUiId.pageEditButton
+                    let review = findControl window ConstructorUiId.dataReviewPanel
                     Assert.True(review.IsEffectivelyVisible, "the matrix entry must show the review panel")
                     let pointRowIds =
                         review.GetVisualDescendants()
@@ -2100,7 +2045,10 @@ module KitWindowTests =
                         pointRowIds)
 
                     mounted.dispatch (SetExclusionReason (ControlCaption "saturated"))
-                    pressBox window (ConstructorUiId.dataExcludePointButton (MappedPointNumber 2))
+                    clickOn window (ConstructorUiId.dataExcludePointButton (MappedPointNumber 2))
+                    // The exclusion is the Edit's draft until Save writes it.
+                    Assert.Empty((mappedOf (storedNamed e1Name)).exclusions)
+                    clickOn window ConstructorUiId.pageSaveButton
                     let expectedExcluded : MappedAttachment =
                         {
                             attached with
@@ -2115,11 +2063,16 @@ module KitWindowTests =
                     Assert.Equal<MappedAttachment>(expectedExcluded, mappedOf (storedNamed e1Name))
                     Assert.Equal(
                         $"{e1Name.value} · excluded points (1 excluded, 1 validated)",
-                        boxLabelOf window (ConstructorUiId.experimentMatrixEntry e1Id))
+                        captionOf window (ConstructorUiId.experimentMatrixEntry e1Id))
                     assertLabFileKept ()
 
+                    // The re-point is E1's Edit on the Experiments page, written at Save (spec 0051 `.manual/007` 6.3).
+                    clickOn window ConstructorUiId.flowExperimentsStep
+                    clickOn window (ConstructorUiId.experimentEditButton e1Id.uiKey)
+                    clickOn window ConstructorUiId.pageEditButton
                     mounted.dispatch (SetCorrectionNote (ControlCaption "QZ was at 0"))
-                    pressBox window (ConstructorUiId.dataCorrectSetupChoice createdSetup.name)
+                    clickOn window (ConstructorUiId.dataCorrectSetupChoice createdSetup.name)
+                    clickOn window ConstructorUiId.pageSaveButton
                     let corrected = storedNamed e1Name
                     Assert.Equal<SetupReference>(createdSetup, corrected.setup)
                     let expectedCorrection : SetupCorrection =
@@ -2150,22 +2103,26 @@ module KitWindowTests =
             try
                 window.Show()
                 Dispatcher.UIThread.RunJobs()
-                pressBox window ConstructorUiId.flowUnknownsStep
-                let nameField = Assert.IsType<TextBox>(controlById window ConstructorUiId.newStudyNameField)
+                clickOn window ConstructorUiId.flowUnknownsStep
+                clickOn window ConstructorUiId.newStudyButton
+                let nameField = Assert.IsType<TextBox>(findControl window ConstructorUiId.newStudyNameField)
                 nameField.Text <- "Empty"
                 Dispatcher.UIThread.RunJobs()
-                pressBox window ConstructorUiId.createStudyButton
+                clickOn window ConstructorUiId.pageSaveButton
                 Assert.Equal<string list>([ "Empty.study-json" ], kitFilesIn opened.folder "*.study-json")
 
-                pressBox window ConstructorUiId.flowFitStep
-                Assert.Equal<Control option>(None, tryControlById window ConstructorUiId.studyFitErrorText)
+                clickOn window ConstructorUiId.flowFitStep
+                Assert.Equal<Control option>(None, tryFindControl window ConstructorUiId.studyFitErrorText)
                 let timeout = System.TimeSpan.FromSeconds 10.0
                 let elapsed = System.Diagnostics.Stopwatch.StartNew()
-                pressBox window ConstructorUiId.studyRunFitButton
+                // Spec 0051 `.manual/007` 8.4: a run is the New fit run… form's.
+                clickOn window ConstructorUiId.newFitRunButton
+                clickOn window (ConstructorUiId.studyFitModeChoice JointFit)
+                clickOn window ConstructorUiId.studyRunFitButton
                 let fitErrorText () : string option =
-                    match tryControlById window ConstructorUiId.studyFitErrorText with
+                    match tryFindControl window ConstructorUiId.studyFitErrorText with
                     | Some control ->
-                        let text = Assert.IsType<TextBlock>(control).Text
+                        let text = Assert.IsAssignableFrom<TextBlock>(control).Text
                         if System.String.IsNullOrWhiteSpace text then None else Some text
                     | None -> None
                 while elapsed.Elapsed < timeout && fitErrorText () = None do
@@ -2175,7 +2132,7 @@ module KitWindowTests =
                 | Some text ->
                     Assert.Contains("the stage has no run to fit", text)
                     Assert.Contains("'Empty'", text)
-                    Assert.True((controlById window ConstructorUiId.studyFitErrorText).IsEffectivelyVisible)
+                    Assert.True((findControl window ConstructorUiId.studyFitErrorText).IsEffectivelyVisible)
                 | None -> Assert.Fail "the real fit host must report its end in the Fit step within ten seconds"
                 Assert.Equal<string list>([ "Empty.study-json" ], kitFilesIn opened.folder "*.study-json")
                 Assert.Empty(kitFilesIn opened.folder "*.fitrun-json")
@@ -2200,20 +2157,24 @@ module KitWindowTests =
                 if Directory.Exists cache then Directory.GetFiles(cache, "*.candidate-json") |> Array.map Path.GetFileName |> List.ofArray
                 else []
             let shownText (id : ConstructorUiId) : string option =
-                match tryControlById window id with
+                match tryFindControl window id with
                 | Some control ->
-                    let text = Assert.IsType<TextBlock>(control).Text
+                    let text = Assert.IsAssignableFrom<TextBlock>(control).Text
                     if System.String.IsNullOrWhiteSpace text then None else Some text
                 | None -> None
             try
                 window.Show()
                 Dispatcher.UIThread.RunJobs()
                 Assert.Empty(cachedCandidates ())
-                pressBox window ConstructorUiId.flowPlanStep
-                pressBox window (ConstructorUiId.studyChoice (StudyName "QZ"))
+                // Spec 0051 `.manual/007` 8.3: the study is chosen on the Unknowns page; Plan works on the chosen one.
+                clickOn window ConstructorUiId.flowUnknownsStep
+                // A press on the chosen study unchooses it, so it is pressed only while not chosen.
+                if not (UiDriver.ById.isChosen window (ConstructorUiId.studyChoice (StudyName "QZ"))) then
+                    clickOn window (ConstructorUiId.studyChoice (StudyName "QZ"))
+                clickOn window ConstructorUiId.flowPlanStep
                 let timeout = System.TimeSpan.FromSeconds 30.0
                 let elapsed = System.Diagnostics.Stopwatch.StartNew()
-                pressBox window ConstructorUiId.planRunButton
+                clickOn window ConstructorUiId.planRunButton
                 while elapsed.Elapsed < timeout
                       && shownText ConstructorUiId.planRankText = None
                       && shownText ConstructorUiId.planErrorText = None do
@@ -2228,7 +2189,7 @@ module KitWindowTests =
                 Assert.All(cached, fun name -> Assert.Matches("^[0-9a-f]{64}\.candidate-json$", name))
 
                 // QZ-Z's two candidates, its transmitted and its reflected branch, ranked in the Plan step.
-                let rows = Assert.IsType<StackPanel>(controlById window ConstructorUiId.planCandidateList).Children |> List.ofSeq
+                let rows = Assert.IsType<StackPanel>(findControl window ConstructorUiId.planCandidateList).Children |> List.ofSeq
                 let rowIds =
                     rows |> List.map (fun (row : Control) -> AutomationProperties.GetAutomationId row |> Option.ofObj |> Option.defaultValue "")
                 // A row's id ends in the source's wavelength, after the branch.
@@ -2237,7 +2198,8 @@ module KitWindowTests =
                     rowIds |> List.map (fun rowId -> rowId.Substring(0, rowId.LastIndexOf('_') + 1)) |> List.sort)
                 rows
                 |> List.iteri (fun (index : int) (row : Control) ->
-                    let caption = Assert.IsType<TextBlock>(Assert.IsType<StackPanel>(row).Children[0]).Text
+                    let docked = Assert.IsType<DockPanel>(row)
+                    let caption = Assert.IsAssignableFrom<TextBlock>(docked.Children[docked.Children.Count - 1]).Text
                     Assert.StartsWith($"{index + 1}. QZ-Z (z-cut plate), ", caption))
             finally
                 window.Close()

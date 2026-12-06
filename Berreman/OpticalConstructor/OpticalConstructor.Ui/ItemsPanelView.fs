@@ -1,5 +1,5 @@
-/// The Items panel, a constructor surface of its own: the kit's items, "Add item from library model…" and the selected
-/// item's label, model, dial, notes, photo, parameter grid and revisions (spec 0050 S7.2; 001 §O).
+/// The Items page: the kit's items as dynamic buttons, the chosen one open under its row, edited in place, and New item…
+/// through the library's own window (spec 0050 S7.2; 001 §O; 0051 `.manual/007` Phase 4).
 module OpticalConstructor.Ui.ItemsPanelView
 
 open Avalonia
@@ -15,6 +15,7 @@ open OpticalConstructor.Domain
 open OpticalConstructor.Domain.Kit
 open OpticalConstructor.Domain.Studies
 open OpticalConstructor.Ui.TableAndElementRotationView
+open OpticalConstructor.Ui.KitPageFrame
 
 type ControlCaption with
 
@@ -42,8 +43,7 @@ let private itemsPanelChoice
     (caption : ControlCaption)
     (onChosen : unit -> unit)
     : IView =
-    if chosenOpt = Some id then MaterialsWindowView.actionButton id caption MaterialsWindowView.positiveBackground onChosen
-    else MaterialsWindowView.verbButton id caption onChosen
+    CommandControls.choiceCommand id caption (if chosenOpt = Some id then ChosenChoice else UnchosenChoice) onChosen
 
 /// A box of a vertical list at its caption's width, so a long caption never stretches a short one past the window's
 /// edge (spec 0050 S7.2).
@@ -70,7 +70,7 @@ let private itemsPanelField
                 TextBlock.text label.value
             ]
             TextBox.create [
-                id.automationAttribute<TextBox> ()
+                yield! id.inputAttributes<TextBox> ()
                 TextBox.width 220.0
                 TextBox.horizontalAlignment HorizontalAlignment.Left
                 TextBox.text text.value
@@ -79,176 +79,6 @@ let private itemsPanelField
         ]
     ]
     |> View.withKey id.value
-    :> IView
-
-/// The open add form: the offers grouped by kind in their own bounded scroller, the label, the dial, then Add and
-/// Cancel on one row, the Add box's right margin parting the pair (spec 0050 S7.2; .spec-md §10.5).
-let private addItemFormRows (model : TableAndElementRotationModel) (form : AddItemForm) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
-    let chosenOpt = form.chosenOpt |> Option.map ConstructorUiId.addItemOffer
-    let offerBox (offer : ItemModelChoice) : IView =
-        itemsPanelChoice chosenOpt (ConstructorUiId.addItemOffer offer) offer.caption (fun () -> dispatch (ChooseNewItemModel offer))
-        |> itemsPanelListBox
-    let group (heading : ControlCaption) (offers : ItemModelChoice list) : IView list =
-        match offers with
-        | [] -> []
-        | _ :: _ -> heading.itemsPanelHeading :: (offers |> List.map offerBox)
-    let itemModels =
-        form.offers
-        |> List.filter (fun offer ->
-            match offer with
-            | LibraryModelChoice _ -> true
-            | SourcePresetChoice _ | PolarizerPresetChoice _ | StackSampleChoice _ -> false)
-    let sources =
-        form.offers
-        |> List.filter (fun offer ->
-            match offer with
-            | SourcePresetChoice _ -> true
-            | LibraryModelChoice _ | PolarizerPresetChoice _ | StackSampleChoice _ -> false)
-    let polarizers =
-        form.offers
-        |> List.filter (fun offer ->
-            match offer with
-            | PolarizerPresetChoice _ -> true
-            | LibraryModelChoice _ | SourcePresetChoice _ | StackSampleChoice _ -> false)
-    let samples =
-        form.offers
-        |> List.filter (fun offer ->
-            match offer with
-            | StackSampleChoice _ -> true
-            | LibraryModelChoice _ | SourcePresetChoice _ | PolarizerPresetChoice _ -> false)
-    let dialBox (dial : ItemDial) : IView =
-        itemsPanelChoice (Some (ConstructorUiId.newItemDialChoice form.dial)) (ConstructorUiId.newItemDialChoice dial) dial.caption (fun () ->
-            dispatch (SetNewItemDial dial))
-    let add : IView list =
-        match form.itemDraftOpt, model.kitWrites with
-        | Some draft, ControlOffered ->
-            [
-                MaterialsWindowView.actionButton
-                    ConstructorUiId.addItemConfirmButton
-                    (ControlCaption "Add")
-                    MaterialsWindowView.positiveBackground
-                    (fun () -> dispatch (AddItem draft))
-            ]
-        | Some _, ControlWithheld
-        | None, _ -> []
-    let cancel =
-        MaterialsWindowView.actionButton
-            ConstructorUiId.addItemCancelButton
-            (ControlCaption "Cancel")
-            MaterialsWindowView.negativeBackground
-            (fun () -> dispatch CancelAddItemForm)
-    // `actionButton` subscribes its press once per key, so the row is keyed by the draft it sends.
-    let actionsKey =
-        match form.itemDraftOpt with
-        | Some draft ->
-            let offer = ConstructorUiId.addItemOffer draft.model
-            let dial = ConstructorUiId.newItemDialChoice draft.dial
-            $"AddItemActions_{draft.id.value}_{offer.value}_{dial.value}_{draft.label.value}"
-        | None -> "AddItemActions"
-    [
-        StackPanel.create [
-            StackPanel.orientation Orientation.Vertical
-            StackPanel.margin (Thickness(0.0, 4.0, 0.0, 4.0))
-            StackPanel.children [
-                (ControlCaption "Choose a model:").itemsPanelLine
-                ScrollViewer.create [
-                    ConstructorUiId.addItemOfferList.automationAttribute<ScrollViewer> ()
-                    ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
-                    ScrollViewer.maxHeight 220.0
-                    ScrollViewer.content (
-                        StackPanel.create [
-                            StackPanel.orientation Orientation.Vertical
-                            StackPanel.children (
-                                group (ControlCaption "Item models") itemModels
-                                @ group (ControlCaption "Light sources") sources
-                                @ group (ControlCaption "Polarizers") polarizers
-                                @ group (ControlCaption "Samples") samples)
-                        ])
-                ]
-                itemsPanelField (ControlCaption "Label:") ConstructorUiId.newItemLabelField form.labelText (SetNewItemLabel >> dispatch)
-                (ControlCaption "Dial:").itemsPanelLine
-                WrapPanel.create [
-                    WrapPanel.orientation Orientation.Horizontal
-                    WrapPanel.children [ dialBox FixedMounting; dialBox (DialMounted ItemModels.DialPositive); dialBox (DialMounted ItemModels.DialNegative) ]
-                ]
-                StackPanel.create [
-                    StackPanel.orientation Orientation.Horizontal
-                    StackPanel.children (add @ [ cancel ])
-                ]
-                |> View.withKey actionsKey
-            ]
-        ]
-        |> View.withKey ConstructorUiId.addItemOfferList.value
-        :> IView
-    ]
-
-/// The kit's items, one row each, the selected one filled, or the line that the kit holds none (spec 0050 S7.2).
-let private kitItemListView (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView =
-    let selectedOpt = model.selectedItemOpt |> Option.map ConstructorUiId.kitItemRow
-    let row (item : Item) : IView =
-        let caption = ControlCaption $"{item.label.value} — {(model.itemModelCaption item).value} — revision {item.revision.value}"
-        itemsPanelChoice selectedOpt (ConstructorUiId.kitItemRow item.id) caption (fun () -> dispatch (SelectKitItem item.id))
-        |> itemsPanelListBox
-    let rows =
-        match model.kitItems with
-        | [] -> [ (ControlCaption "This kit holds no item yet.").itemsPanelLine ]
-        | items -> items |> List.map row
-    StackPanel.create [
-        ConstructorUiId.kitItemList.automationAttribute<StackPanel> ()
-        StackPanel.orientation Orientation.Vertical
-        StackPanel.margin (Thickness(0.0, 4.0, 0.0, 4.0))
-        StackPanel.children rows
-    ]
-    |> View.withKey ConstructorUiId.kitItemList.value
-    :> IView
-
-/// The selected item's parameters: a semi-bold header row, then one row per parameter in the item's order, its name a
-/// box that opens the editor and its other cells `gridCells` (spec 0050 S7.2; 001 §O).
-let private itemParameterGridView (item : Item) (dispatch : TableAndElementRotationMsg -> unit) : IView =
-    let cell (row : int) (column : int) (weight : FontWeight) (caption : ControlCaption) : IView =
-        TextBlock.create [
-            TextBlock.row row
-            TextBlock.column column
-            TextBlock.fontWeight weight
-            TextBlock.verticalAlignment VerticalAlignment.Center
-            TextBlock.margin (Thickness(0.0, 0.0, 12.0, 4.0))
-            TextBlock.text caption.value
-        ] :> IView
-    let header =
-        [
-            ControlCaption "Parameter"
-            ControlCaption "State"
-            ControlCaption "Value"
-            ControlCaption "Bounds"
-            ControlCaption "σ"
-            ControlCaption "Provenance"
-        ]
-        |> List.mapi (fun column caption -> cell 0 column FontWeight.SemiBold caption)
-    let parameterRow (index : int) (parameter : Parameter) : IView list =
-        let row = index + 1
-        let cells = parameter.gridCells
-        [
-            Border.create [
-                Border.row row
-                Border.column 0
-                Border.child (
-                    MaterialsWindowView.verbButton (ConstructorUiId.itemParameterRow parameter.name) parameter.name.caption (fun () ->
-                        dispatch (EditItemParameter parameter.name)))
-            ]
-            cell row 1 FontWeight.Normal cells.state
-            cell row 2 FontWeight.Normal cells.value
-            cell row 3 FontWeight.Normal cells.bounds
-            cell row 4 FontWeight.Normal cells.sigma
-            cell row 5 FontWeight.Normal cells.provenance
-        ]
-    Grid.create [
-        ConstructorUiId.itemParameterGrid.automationAttribute<Grid> ()
-        Grid.margin (Thickness(0.0, 6.0, 0.0, 4.0))
-        Grid.columnDefinitions "Auto,Auto,Auto,Auto,Auto,Auto"
-        Grid.rowDefinitions (List.replicate (List.length item.parameters + 1) "Auto" |> String.concat ",")
-        Grid.children (header @ (item.parameters |> List.mapi parameterRow |> List.concat))
-    ]
-    |> View.withKey $"{ConstructorUiId.itemParameterGrid.value}_{item.id.value}"
     :> IView
 
 /// The shared item or material editor: Known or Unknown, its numbers and refusals, then Set through `setWith` and
@@ -291,26 +121,26 @@ let parameterEditorView
         match draft.tryState, model.kitWrites with
         | Ok state, ControlOffered ->
             [
-                MaterialsWindowView.actionButton
+                CommandControls.actionCommand
                     ConstructorUiId.parameterEditSetButton
                     (ControlCaption "Set")
-                    MaterialsWindowView.positiveBackground
+                    PositiveCommand
                     (fun () -> dispatch (setWith state))
             ]
         | Ok _, ControlWithheld
         | Error _, _ -> []
     let cancel =
-        MaterialsWindowView.actionButton
+        CommandControls.actionCommand
             ConstructorUiId.parameterEditCancelButton
             (ControlCaption "Cancel")
-            MaterialsWindowView.negativeBackground
+            NegativeCommand
             (fun () -> dispatch CancelParameterEdit)
     // `actionButton` subscribes its press once per key, so the row is keyed by the texts the state is read from.
     let actionsKey =
         let choice = chosenOpt |> Option.map (fun id -> id.value) |> Option.defaultValue ""
         $"ParameterEditActions_{draft.parameter.name.value}_{choice}_{draft.valueText.value}_{draft.lowerText.value}_{draft.upperText.value}_{draft.priorSigmaText.value}"
     StackPanel.create [
-        ConstructorUiId.parameterEditPanel.automationAttribute<StackPanel> ()
+        yield! ConstructorUiId.parameterEditPanel.groupAttributes<StackPanel> ()
         StackPanel.orientation Orientation.Vertical
         StackPanel.margin (Thickness(0.0, 4.0, 0.0, 4.0))
         StackPanel.children (
@@ -339,177 +169,277 @@ let parameterEditorView
     |> View.withKey $"{ConstructorUiId.parameterEditPanel.value}_{draft.parameter.name.value}"
     :> IView
 
-/// The selected item: its label and notes, edited while the kit takes writes, its model, dial and photo, the parameter
-/// grid with its open editor, and its revisions, the current one first (spec 0050 S7.2; 001 §O).
-let private selectedItemRows (model : TableAndElementRotationModel) (item : Item) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
-    // Spec 0050 S7.2: a blank or unchanged label is ignored, as `ExperimentControls`' number fields ignore an unreadable one.
-    let commitLabel (source : obj) : unit =
-        match source with
-        | :? TextBox as textBox ->
-            match ItemLabel.tryCreate textBox.Text with
-            | Ok label when label <> item.label -> dispatch (RelabelKitItem (item.id, label))
-            | Ok _
-            | Error _ -> ()
-        | _ -> ()
-    let commitNotes (source : obj) : unit =
-        match source with
-        | :? TextBox as textBox ->
-            let notes = ItemNotes (Option.ofObj textBox.Text |> Option.defaultValue "")
-            if notes <> item.notes then dispatch (SetKitItemNotes (item.id, notes))
-        | _ -> ()
-    let labelRow =
-        DockPanel.create [
-            DockPanel.margin (Thickness(0.0, 6.0, 0.0, 2.0))
-            DockPanel.children [
-                TextBlock.create [
-                    TextBlock.dock Dock.Left
-                    TextBlock.verticalAlignment VerticalAlignment.Center
-                    TextBlock.margin (Thickness(0.0, 0.0, 6.0, 0.0))
-                    TextBlock.text "Label:"
+/// The chosen item's parameters as a grid: in Editing each name is a button that opens the editor in a row right under
+/// it; the editor's Set changes the draft (spec 0050 S7.2; 0051 `.manual/007` 4.2).
+let private itemParameterGridView
+    (model : TableAndElementRotationModel)
+    (item : Item)
+    (parameters : Parameter list)
+    (dispatch : TableAndElementRotationMsg -> unit)
+    : IView =
+    let editing =
+        match model.pageMode with
+        | EditingPageEntry -> true
+        | BrowsingPage
+        | CreatingPageEntry -> false
+    let rows =
+        parameters
+        |> List.collect (fun parameter ->
+            let cells = parameter.gridCells
+            let nameCell =
+                if editing then
+                    ViewGridCell (
+                        parameter.name.caption,
+                        CommandControls.verbCommand (ConstructorUiId.itemParameterRow parameter.name) parameter.name.caption (fun () ->
+                            dispatch (EditItemParameter parameter.name)))
+                else TextGridCell parameter.name.caption
+            let row = CellsGridRow [ nameCell; TextGridCell cells.state; TextGridCell cells.value; TextGridCell cells.bounds; TextGridCell cells.sigma; TextGridCell cells.provenance ]
+            let editorRows =
+                match model.parameterEditOpt with
+                | Some draft when editing ->
+                    match draft.parameter with
+                    | ItemParameterRef (id, name) when id = item.id && name = parameter.name ->
+                        [ SpanningGridRow (parameterEditorView model draft (fun state -> SetItemDraftParameter (name, state)) dispatch) ]
+                    | ItemParameterRef _
+                    | MaterialParameterRef _ -> []
+                | Some _
+                | None -> []
+            row :: editorRows)
+    let table : GridTable =
+        {
+            id = ConstructorUiId.itemParameterGrid
+            header =
+                [
+                    ControlCaption "Parameter"
+                    ControlCaption "State"
+                    ControlCaption "Value"
+                    ControlCaption "Bounds"
+                    ControlCaption "σ"
+                    ControlCaption "Provenance"
                 ]
-                TextBox.create [
-                    ConstructorUiId.itemLabelField.automationAttribute<TextBox> ()
-                    TextBox.width 220.0
-                    TextBox.horizontalAlignment HorizontalAlignment.Left
-                    TextBox.isEnabled model.kitWrites.isEnabled
-                    TextBox.text item.label.value
-                    TextBox.onKeyDown ((fun e -> if e.Key = Key.Enter then commitLabel e.Source), SubPatchOptions.Always)
-                    TextBox.onLostFocus ((fun e -> commitLabel e.Source), SubPatchOptions.Always)
+            rows = rows
+        }
+    Border.create [ Border.child (PageControls.gridTableView table (fun text -> dispatch (CopyToClipboard text))) ]
+    |> View.withKey $"{ConstructorUiId.itemParameterGrid.value}_{item.id.value}_{editing}"
+    :> IView
+
+/// The photo as a thumbnail at most 160 px wide, read at this edge; a missing file, or one that does not decode, shows
+/// its name alone (spec 0051 `.manual/003` 5.5).
+let private itemPhotoThumbnail (model : TableAndElementRotationModel) (item : Item) : IView list =
+    match item.photoOpt, model.kitFolderOpt with
+    | Some path, Some folder ->
+        let file = System.IO.Path.Combine(folder.value.value, path.value)
+        let bitmapOpt =
+            if System.IO.File.Exists file then
+                try Some (new Avalonia.Media.Imaging.Bitmap(file))
+                with _ -> None
+            else None
+        match bitmapOpt with
+        | Some bitmap ->
+            [
+                Image.create [
+                    yield! ConstructorUiId.itemPhotoImage.figureAttributes<Image> ()
+                    Image.source bitmap
+                    Image.maxWidth 160.0
+                    Image.maxHeight 120.0
+                    Image.stretch Stretch.Uniform
+                    Image.horizontalAlignment HorizontalAlignment.Left
+                    Image.margin (Thickness(0.0, 2.0, 0.0, 4.0))
                 ]
+                |> View.withKey $"ItemPhoto_{path.value}"
+                :> IView
             ]
+        | None -> []
+    | Some _, None
+    | None, _ -> []
+
+type Item with
+
+    /// The chosen item's revisions, the current one first (spec 0050 S7.2).
+    member private item.revisionsView : IView =
+        let revisionLine (revision : ItemRevision) (caption : ControlCaption) : IView =
+            let id = ConstructorUiId.itemRevisionRow revision
+            PageControls.copyableText id caption [ SelectableTextBlock.margin (Thickness(0.0, 1.0, 0.0, 1.0)) ]
+        StackPanel.create [
+            yield! ConstructorUiId.itemRevisionList.groupAttributes<StackPanel> ()
+            StackPanel.orientation Orientation.Vertical
+            StackPanel.margin (Thickness(0.0, 4.0, 0.0, 4.0))
+            StackPanel.children (
+                (ControlCaption "Revisions:").itemsPanelHeading
+                :: revisionLine item.revision (ControlCaption $"Revision {item.revision.value} (current)")
+                :: (item.history |> List.rev |> List.map (fun record -> revisionLine record.revision record.caption)))
         ]
-    let infoText (id : ConstructorUiId) (caption : ControlCaption) : IView =
-        TextBlock.create [
-            id.automationAttribute<TextBlock> ()
-            TextBlock.textWrapping TextWrapping.Wrap
-            TextBlock.margin (Thickness(0.0, 2.0, 0.0, 2.0))
-            TextBlock.text caption.value
-        ] :> IView
-    let notesBox =
-        TextBox.create [
-            ConstructorUiId.itemNotesField.automationAttribute<TextBox> ()
-            TextBox.acceptsReturn true
-            TextBox.textWrapping TextWrapping.Wrap
-            TextBox.minHeight 48.0
-            TextBox.maxWidth 520.0
-            TextBox.horizontalAlignment HorizontalAlignment.Left
-            TextBox.minWidth 320.0
-            TextBox.isEnabled model.kitWrites.isEnabled
-            TextBox.text item.notes.value
-            TextBox.onLostFocus ((fun e -> commitNotes e.Source), SubPatchOptions.Always)
-        ]
+        :> IView
+
+/// A labelled line of copyable text under the chosen item (spec 0051 `.manual/007` 1.4).
+let private itemInfoLine (id : ConstructorUiId) (caption : ControlCaption) : IView =
+    PageControls.copyableText id caption [ SelectableTextBlock.margin (Thickness(0.0, 2.0, 0.0, 2.0)) ]
+
+/// The chosen item read-only: Edit on its first line, its model, dial, notes, photo, parameters and revisions (spec 0051
+/// `.manual/007` 4.2).
+let private itemDetailsRows (model : TableAndElementRotationModel) (item : Item) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
+    let edit : IView list =
+        match model.kitWrites with
+        | ControlOffered -> [ CommandControls.verbCommand ConstructorUiId.pageEditButton (ControlCaption "Edit") (fun () -> dispatch BeginPageEdit) ]
+        | ControlWithheld -> []
     let photoText =
         match item.photoOpt with
         | Some path -> ControlCaption $"Photo: {path.value}"
         | None -> ControlCaption "No photo"
+    let notes =
+        match item.notes.value with
+        | "" -> ControlCaption "Notes: (none)"
+        | text -> ControlCaption $"Notes: {text}"
+    edit
+    @ [
+        itemInfoLine ConstructorUiId.itemModelText (ControlCaption $"Model: {(model.itemModelCaption item).value}")
+        itemInfoLine ConstructorUiId.itemDialText (ControlCaption $"Dial: {item.dial.caption.value}")
+        itemInfoLine ConstructorUiId.itemNotesText notes
+        itemInfoLine ConstructorUiId.itemPhotoText photoText
+    ]
+    @ itemPhotoThumbnail model item
+    @ [ itemParameterGridView model item item.parameters dispatch; item.revisionsView ]
+
+/// The chosen item's edit in place: Save and Cancel in Edit's place, then its label, notes and photo as drafted and its
+/// parameters with their editor under the pressed one (spec 0051 `.manual/007` 4.2, `.manual/010`).
+let private itemEditRows (model : TableAndElementRotationModel) (item : Item) (draft : ItemEditDraft) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
+    let notesBox =
+        TextBox.create [
+            yield! ConstructorUiId.itemNotesField.inputAttributes<TextBox> ()
+            TextBox.acceptsReturn true
+            TextBox.textWrapping TextWrapping.Wrap
+            TextBox.minHeight 48.0
+            TextBox.maxWidth 520.0
+            TextBox.minWidth 320.0
+            TextBox.horizontalAlignment HorizontalAlignment.Left
+            TextBox.text draft.notesText.value
+            TextBox.onTextChanged (Option.ofObj >> Option.map ControlCaption >> Option.iter (SetItemDraftNotes >> dispatch))
+        ]
+        |> View.withKey $"ItemNotesDraft_{item.id.value}"
+        :> IView
+    let photoText =
+        match draft.photo, item.photoOpt with
+        | KeepItemPhoto, Some path -> ControlCaption $"Photo: {path.value}"
+        | KeepItemPhoto, None
+        | DroppedItemPhoto, _ -> ControlCaption "No photo"
+        | PickedItemPhoto file, _ -> ControlCaption $"Photo: {file.value} (attached at Save)"
     // Spec 0050 S7.2: the photo is picked as a lab file is attached, resolving the owner window from the press.
-    let choosePhoto (e : PointerPressedEventArgs) : unit =
-        match e.Source with
-        | :? Visual as source ->
-            match TopLevel.GetTopLevel source with
-            | :? Window as owner -> pickDataFile owner (ControlCaption "Choose item photo") (fun file -> dispatch (SetKitItemPhoto (item.id, file)))
-            | _ -> ()
+    let choosePhoto (pressed : CommandButton) : unit =
+        match TopLevel.GetTopLevel pressed with
+        | :? Window as owner -> pickDataFile owner model PickedPhotoFile (ControlCaption "Choose item photo") (fun file -> dispatch (SetItemDraftPhoto (PickedItemPhoto file)))
         | _ -> ()
     let photoVerbs : IView list =
-        match model.kitWrites, item.photoOpt with
-        | ControlOffered, Some _ ->
-            [
-                MaterialsWindowView.verbButtonOn ConstructorUiId.itemChoosePhotoButton (ControlCaption "Choose photo…") choosePhoto
-                MaterialsWindowView.verbButton ConstructorUiId.itemRemovePhotoButton (ControlCaption "Remove photo") (fun () ->
-                    dispatch (RemoveKitItemPhoto item.id))
-            ]
-        | ControlOffered, None -> [ MaterialsWindowView.verbButtonOn ConstructorUiId.itemChoosePhotoButton (ControlCaption "Choose photo…") choosePhoto ]
-        | ControlWithheld, _ -> []
-    let editor : IView list =
-        match model.parameterEditOpt with
-        | Some draft ->
-            match draft.parameter with
-            | ItemParameterRef (id, name) when id = item.id ->
-                [ parameterEditorView model draft (fun state -> SetParameterState (item.id, name, state)) dispatch ]
-            | ItemParameterRef _
-            | MaterialParameterRef _ -> []
-        | None -> []
-    let revisionLine (revision : ItemRevision) (caption : ControlCaption) : IView =
-        let id = ConstructorUiId.itemRevisionRow revision
-        TextBlock.create [
-            id.automationAttribute<TextBlock> ()
-            TextBlock.textWrapping TextWrapping.Wrap
-            TextBlock.margin (Thickness(0.0, 1.0, 0.0, 1.0))
-            TextBlock.text caption.value
-        ]
-        |> View.withKey id.value
-        :> IView
-    let revisions =
-        StackPanel.create [
-            ConstructorUiId.itemRevisionList.automationAttribute<StackPanel> ()
-            StackPanel.orientation Orientation.Vertical
-            StackPanel.margin (Thickness(0.0, 4.0, 0.0, 4.0))
-            StackPanel.children (
-                revisionLine item.revision (ControlCaption $"Revision {item.revision.value} (current)")
-                :: (item.history |> List.rev |> List.map (fun record -> revisionLine record.revision record.caption)))
-        ]
-    [
-        StackPanel.create [
-            StackPanel.orientation Orientation.Vertical
-            StackPanel.children (
-                [
-                    labelRow :> IView
-                    infoText ConstructorUiId.itemModelText (ControlCaption $"Model: {(model.itemModelCaption item).value}")
-                    infoText ConstructorUiId.itemDialText (ControlCaption $"Dial: {item.dial.caption.value}")
-                    (ControlCaption "Notes:").itemsPanelLine
-                    notesBox :> IView
-                    infoText ConstructorUiId.itemPhotoText photoText
-                    WrapPanel.create [
-                        WrapPanel.orientation Orientation.Horizontal
-                        WrapPanel.children photoVerbs
-                    ]
-                    itemParameterGridView item dispatch
-                ]
-                @ editor
-                @ [ revisions :> IView ])
-        ]
-        // Keyed by the item, so a press handler or a text box never carries another item's state.
-        |> View.withKey $"SelectedKitItem_{item.id.value}"
-        :> IView
+        let remove =
+            match draft.photo, item.photoOpt with
+            | KeepItemPhoto, Some _
+            | PickedItemPhoto _, _ ->
+                [ CommandControls.verbCommand ConstructorUiId.itemRemovePhotoButton (ControlCaption "Remove photo") (fun () -> dispatch (SetItemDraftPhoto DroppedItemPhoto)) ]
+            | KeepItemPhoto, None
+            | DroppedItemPhoto, _ -> []
+        CommandControls.verbCommandOn ConstructorUiId.itemChoosePhotoButton (ControlCaption "Choose photo…") choosePhoto :: remove
+    model.withDiscardQuestion (WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children (model.draftVerbs (ControlCaption "Save") dispatch) ]) dispatch
+    @ [
+        itemsPanelField (ControlCaption "Label:") ConstructorUiId.itemLabelField draft.labelText (SetItemDraftLabel >> dispatch)
+        itemInfoLine ConstructorUiId.itemModelText (ControlCaption $"Model: {(model.itemModelCaption item).value}")
+        itemInfoLine ConstructorUiId.itemDialText (ControlCaption $"Dial: {item.dial.caption.value}")
+        (ControlCaption "Notes:").itemsPanelLine
+        notesBox
+        itemInfoLine ConstructorUiId.itemPhotoText photoText
+        WrapPanel.create [ WrapPanel.orientation Orientation.Horizontal; WrapPanel.children photoVerbs ] :> IView
+        (ControlCaption "Parameters: press a name to edit it.").itemsPanelLine
+        itemParameterGridView model item draft.parameters dispatch
     ]
 
-/// The Items panel over the constructor window's model, every write control withheld while the kit is open read-only
-/// (spec 0050 S7.2, S5.3).
+/// The creation form: Create and Cancel on its heading, then the model chosen in the library window, Choose another…, the
+/// label and the dial (spec 0051 `.manual/007` 4.3, `.manual/010`).
+let private itemCreateRows (model : TableAndElementRotationModel) (form : AddItemForm) (dispatch : TableAndElementRotationMsg -> unit) : IView list =
+    let chooseModel () : unit =
+        model.kitShell.chooseItemModel
+            {
+                offers = form.offers
+                chosenOpt = form.chosenOpt
+                onChosen = fun offer -> dispatch (ChooseNewItemModel offer)
+            }
+    let chosen =
+        match form.chosenOpt with
+        | Some offer -> ControlCaption $"Model: {offer.caption.value}"
+        | None -> ControlCaption "Model: none chosen yet — choose one in the library."
+    let chooseCaption =
+        match form.chosenOpt with
+        | Some _ -> ControlCaption "Choose another model…"
+        | None -> ControlCaption "Choose a model from the library…"
+    let dialBox (dial : ItemDial) : IView =
+        itemsPanelChoice (Some (ConstructorUiId.newItemDialChoice form.dial)) (ConstructorUiId.newItemDialChoice dial) dial.caption (fun () ->
+            dispatch (SetNewItemDial dial))
+    model.withDiscardQuestion ((ControlCaption "New item").pageHeadingWith (model.draftVerbs (ControlCaption "Create") dispatch)) dispatch
+    @ [
+        itemInfoLine ConstructorUiId.addItemChosenText chosen
+        CommandControls.verbCommand ConstructorUiId.addItemChooseModelButton chooseCaption chooseModel |> itemsPanelListBox
+        itemsPanelField (ControlCaption "Label:") ConstructorUiId.newItemLabelField form.labelText (SetNewItemLabel >> dispatch)
+        (ControlCaption "Mounting:").itemsPanelLine
+        WrapPanel.create [
+            WrapPanel.orientation Orientation.Horizontal
+            WrapPanel.children [ dialBox FixedMounting; dialBox (DialMounted ItemModels.DialPositive); dialBox (DialMounted ItemModels.DialNegative) ]
+        ]
+    ]
+
+/// The Items page: New item… while the kit takes writes, then the kit's items, the chosen one open under its row; in
+/// Creating only the creation form (spec 0050 S7.2; 0051 `.manual/007` 1.2, 4.1–4.3).
 let itemsPanelView (model : TableAndElementRotationModel) (dispatch : TableAndElementRotationMsg -> unit) : IView =
-    let addVerb : IView list =
-        match model.kitWrites, model.addItemFormOpt with
-        | ControlOffered, None ->
-            [
-                MaterialsWindowView.verbButton ConstructorUiId.addItemButton (ControlCaption "Add item from library model…") (fun () ->
-                    dispatch OpenAddItemForm)
-                |> itemsPanelListBox
-            ]
-        | ControlOffered, Some _
-        | ControlWithheld, _ -> []
-    let form : IView list =
-        match model.addItemFormOpt with
-        | Some opened -> addItemFormRows model opened dispatch
-        | None -> []
-    let selected : IView list =
-        match model.selectedItemOpt |> Option.bind (fun id -> model.kitItems |> List.tryFind (fun item -> item.id = id)) with
-        | Some item -> selectedItemRows model item dispatch
-        | None -> []
-    ScrollViewer.create [
-        ScrollViewer.horizontalScrollBarVisibility ScrollBarVisibility.Auto
-        ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
-        ScrollViewer.content (
-            StackPanel.create [
-                ConstructorUiId.itemsPanel.automationAttribute<StackPanel> ()
-                StackPanel.orientation Orientation.Vertical
-                StackPanel.margin (Thickness 8.0)
-                StackPanel.children (
+    let body : IView list =
+        match model.pageMode, model.addItemFormOpt with
+        | CreatingPageEntry, Some form -> itemCreateRows model form dispatch
+        | _ ->
+            let newVerb : IView list =
+                match model.kitWrites, model.pageMode with
+                | ControlOffered, BrowsingPage ->
                     [
-                        (ControlCaption "Items").itemsPanelHeading
-                        (ControlCaption "The physical pieces of this kit: each instantiates a library model and holds its own parameters.").itemsPanelLine
+                        CommandControls.verbCommand ConstructorUiId.newItemButton (ControlCaption "New item…") (fun () ->
+                            dispatch BeginPageCreate
+                            model.kitShell.chooseItemModel
+                                {
+                                    offers = model.addItemOffersOver (model.itemModels.listItemModels () |> Result.defaultValue [])
+                                    chosenOpt = None
+                                    onChosen = fun offer -> dispatch (ChooseNewItemModel offer)
+                                })
+                        |> itemsPanelListBox
                     ]
-                    @ addVerb
-                    @ form
-                    @ [ kitItemListView model dispatch ]
-                    @ selected)
-            ])
-    ] :> IView
+                | ControlOffered, (EditingPageEntry | CreatingPageEntry)
+                | ControlWithheld, _ -> []
+            let row (item : Item) : IView =
+                let caption = ControlCaption $"{item.label.value} — {(model.itemModelCaption item).value} — revision {item.revision.value}"
+                let menu = model.entryMenuOf item.label.caption (Some (RenameItemTarget item.id)) RenameAvailable dispatch
+                let mark = if model.selectedItemOpt = Some item.id then ChosenChoice else UnchosenChoice
+                match model.renameRowsOf (RenameItemTarget item.id) dispatch with
+                | Some rows -> StackPanel.create [ StackPanel.children rows ] :> IView
+                | None ->
+                    let availability =
+                        match model.pageMode with
+                        | BrowsingPage -> ControlOffered
+                        | EditingPageEntry
+                        | CreatingPageEntry -> ControlWithheld
+                    PageControls.entryToggle (ConstructorUiId.kitItemRow item.id) caption mark NeutralCommand availability menu (fun () -> dispatch (SelectKitItem item.id)) []
+            let under (item : Item) : IView list =
+                match model.selectedItemOpt with
+                | Some id when id = item.id ->
+                    let key = ConstructorUiKey $"ChosenKitItem_{item.id.value}_{model.pageMode.uiKey.value}"
+                    match model.pageMode, model.itemEditOpt with
+                    | EditingPageEntry, Some draft when draft.itemId = item.id -> underEntry key (itemEditRows model item draft dispatch)
+                    | _ -> underEntry key (itemDetailsRows model item dispatch)
+                | Some _
+                | None -> []
+            let items : IView list =
+                match model.kitItems with
+                | [] -> [ (ControlCaption "This kit holds no item yet: New item… adds one from the library.").itemsPanelLine ]
+                | held ->
+                    [
+                        StackPanel.create [
+                            yield! ConstructorUiId.kitItemList.groupAttributes<StackPanel> ()
+                            StackPanel.orientation Orientation.Vertical
+                            StackPanel.margin (Thickness(0.0, 4.0, 0.0, 4.0))
+                            StackPanel.children (entryRows held row under)
+                        ]
+                        :> IView
+                    ]
+            newVerb @ items
+    pageScroll ConstructorUiId.itemsPanel (model.pageHeader dispatch @ body)

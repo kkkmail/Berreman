@@ -101,10 +101,8 @@ module LayerBandsControlsTests =
         let bays = mainBays m ignore
         let names = bays |> List.map (fun b -> b.name)
         Assert.Equal<Ribbon.BayName list>(BayNames.allBayNames, names)
-        // Details comes immediately after Experiments.
-        let idxExp = List.findIndex ((=) BayNames.experiments) names
-        let idxDet = List.findIndex ((=) BayNames.details) names
-        Assert.Equal(idxExp + 1, idxDet)
+        // Spec 0051 `.manual/007` 2.3: the experiments left the ribbon for their page; Details is last.
+        Assert.Equal(Some BayNames.details, List.tryLast names)
 
     // ============================ host detailsState (pure) ============================
 
@@ -205,13 +203,13 @@ module LayerBandsControlsTests =
             try
                 window.Content <- Component(fun ctx ->
                     let state = ctx.useState initial
-                    mainView state.Current (fun msg -> state.Set (updateTableAndElementRotation msg state.Current)))
+                    UiDriver.editableTableView state.Current (fun msg -> state.Set (updateTableAndElementRotation msg state.Current)))
                 window.Show()
                 Dispatcher.UIThread.RunJobs()
                 let titles () : TextBlock list =
                     window.GetVisualDescendants()
                     |> Seq.choose (function
-                        | :? TextBlock as title when title.Name = ConstructorUiId.layerBandsTitle.value -> Some title
+                        | :? TextBlock as title when UiDriver.hasId ConstructorUiId.layerBandsTitle.value title -> Some title
                         | _ -> None)
                     |> Seq.toList
                 Assert.Empty(titles ())
@@ -219,7 +217,7 @@ module LayerBandsControlsTests =
                 let tab =
                     window.GetVisualDescendants()
                     |> Seq.choose (function
-                        | :? Border as border when border.Name = tabId.value && border.IsEffectivelyVisible -> Some border
+                        | :? Control as border when UiDriver.hasId tabId.value border && border.IsEffectivelyVisible -> Some border
                         | _ -> None)
                     |> Assert.Single
                 let centre = tab.TranslatePoint(Point(tab.Bounds.Width / 2.0, tab.Bounds.Height / 2.0), window)
@@ -257,7 +255,7 @@ module LayerBandsControlsTests =
             Dispatcher.UIThread.RunJobs()
             let named (name : string) : bool =
                 window.GetVisualDescendants()
-                |> Seq.exists (function :? Control as c -> c.Name = name && c.IsEffectivelyVisible | _ -> false)
+                |> Seq.exists (function :? Control as c -> UiDriver.hasId name c && c.IsEffectivelyVisible | _ -> false)
             Assert.True(named ConstructorUiId.layerBandsStack.value, "the band stack was not present")
             Assert.True(named ConstructorUiId.layerBandsTitle.value, "the band title was not present")
             Assert.True(named (ConstructorUiId.layerBand (ConstructorUiPosition 0)).value, "band 0 was not present")
@@ -275,7 +273,7 @@ module LayerBandsControlsTests =
             Dispatcher.UIThread.RunJobs()
             let bandPresent () : bool =
                 window.GetVisualDescendants()
-                |> Seq.exists (function :? Control as c -> c.Name = (ConstructorUiId.layerBand (ConstructorUiPosition 0)).value | _ -> false)
+                |> Seq.exists (function :? Control as c -> UiDriver.hasId (ConstructorUiId.layerBand (ConstructorUiPosition 0)).value c | _ -> false)
             Assert.False(bandPresent (), "an empty state must draw no bands")
             window.Close())
 
@@ -291,13 +289,13 @@ module LayerBandsControlsTests =
                 |> updateTableAndElementRotation (SelectBay BayNames.details)
             let dispatch (msg : TableAndElementRotationMsg) = model <- updateTableAndElementRotation msg model
             let window = Window(Width = 980.0, Height = tableAndElementRotationCanvasHeight + 360.0)
-            window.Content <- Component(fun _ -> mainView model dispatch)
+            window.Content <- Component(fun _ -> UiDriver.editableTableView model dispatch)
             window.Show()
             Dispatcher.UIThread.RunJobs()
             // The Details band stack and at least the first two collapsed bands are visible.
             let named (name : string) : bool =
                 window.GetVisualDescendants()
-                |> Seq.exists (function :? Control as c -> c.Name = name && c.IsEffectivelyVisible | _ -> false)
+                |> Seq.exists (function :? Control as c -> UiDriver.hasId name c && c.IsEffectivelyVisible | _ -> false)
             Assert.True(named ConstructorUiId.layerBandsStack.value, "the Details band stack was not visible")
             Assert.True(named (ConstructorUiId.layerBand (ConstructorUiPosition 0)).value, "the first collapsed band was not visible")
             Assert.True(named (ConstructorUiId.layerBand (ConstructorUiPosition 1)).value, "the second collapsed band was not visible")

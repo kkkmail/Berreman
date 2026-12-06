@@ -5,6 +5,7 @@ open Xunit
 open OpticalConstructor.Controls
 open OpticalConstructor.Controls.ExperimentChart
 open OpticalConstructor.Controls.ChartStyle
+open OpticalConstructor.Ui.TableAndElementRotationView
 
 /// Spec 0027 (030) — the pure chart-window STYLE model: the x-range is initialized to the DATA (not a
 /// default 0…1000); each chart part (header / axes / legend / series) is selectable and independently
@@ -159,7 +160,7 @@ module ChartStyleTests =
             series =
                 [ curve "T" [ 0.0, 1.0; 90.0, 0.5 ]
                   curve "R" [ 0.0, 0.1; 90.0, 0.4 ] ]
-            xAxisKind = AngularXAxis }
+            xAxisKind = IncidenceXAxis }
 
     let private first : ChartSeriesIndex = ChartSeriesIndex 0
     let private second : ChartSeriesIndex = ChartSeriesIndex 1
@@ -249,10 +250,126 @@ module ChartStyleTests =
         Assert.True(close -2.0 p180.x)                          // 180°→ (−r, ·)
 
     [<Fact>]
-    let ``polarRadius is the largest visible |y| (with a positive fallback)`` () =
+    let ``the polar radius is the largest visible |y| (with a positive fallback)`` () =
         let s = defaultChartStyleState twoSeries
-        Assert.Equal(1.0, (polarRadius s twoSeries.series).value)   // max |y| across both series = 1.0
+        Assert.Equal(1.0, (polarChartOf s twoSeries.series).radius.value)   // max |y| across both series = 1.0
         // Hiding the series that carries the max shrinks the radius.
         let s2 = setSeriesVisible first HiddenOnChart s
-        Assert.Equal(0.4, (polarRadius s2 twoSeries.series).value)
-        Assert.True((polarRadius s []).value > 0.0)                 // fallback stays positive
+        Assert.Equal(0.4, (polarChartOf s2 twoSeries.series).radius.value)
+        Assert.True((polarChartOf s []).radius.value > 0.0)                 // fallback stays positive
+
+    [<Fact>]
+    let ``a right-axis series is scaled onto the left axis in the polar plot`` () =
+        // The View chart (spec 0051 `.manual/004`): a modelled 0…0.45 intensity on the left, lab counts on the right. One
+        // polar radius for both would shrink the intensity to the centre.
+        let modelled = curve "Intensity" [ 0.0, 0.45; 90.0, 0.05; 180.0, 0.45 ]
+        let measured = curve "Measured — E1" [ 0.0, 2700.0; 90.0, 300.0; 180.0, 2700.0 ]
+        let s = defaultChartStyleState { twoSeries with series = [ modelled; measured ] } |> setSeriesAxisSide second RightAxis
+        let polar = polarChartOf s [ modelled; measured ]
+        Assert.Equal(0.45, polar.radius.value)
+        match polar.series with
+        | [ left; right ] ->
+            Assert.Equal(modelled, left)
+            Assert.Equal("Measured — E1 (scaled to the left axis)", right.name.value)
+            let expected = [ 0.45; 0.05; 0.45 ]
+            List.iter2 (fun (e : float) (p : ExperimentControls.ChartPoint) -> Assert.Equal(e, p.y, 12)) expected right.points
+            Assert.Equal<float list>([ 0.0; 90.0; 180.0 ], right.points |> List.map (fun p -> p.x))
+        | other -> Assert.Fail($"expected two polar series, got %d{List.length other}")
+        // With the left side hidden, the right axis keeps its own units.
+        let rightOnly = polarChartOf (setSeriesVisible first HiddenOnChart s) [ modelled; measured ]
+        Assert.Equal(2700.0, rightOnly.radius.value)
+        Assert.Equal<ExperimentControls.ChartSeries list>([ modelled; measured ], rightOnly.series)
+
+    // ============================ the XY view of an angular chart (spec 0051 `.manual/004`) ============================
+
+    /// Dial readings in capture order, each point's y its capture number, so a test sees where every point went.
+    let private captured (readings : float list) : ExperimentControls.ChartSeries =
+        curve "Measured — E1" (readings |> List.mapi (fun index reading -> reading, float index))
+
+    let private xsOf (series : ExperimentControls.ChartSeries) : float list = series.points |> List.map (fun p -> p.x)
+
+    let private capturesOf (series : ExperimentControls.ChartSeries) : float list = series.points |> List.map (fun p -> p.y)
+
+    /// `lp_lp.csv`'s run: the dial turned down from 60 through 0 and round to 60 again.
+    let private labRun : float list = [ 60.0; 40.0; 20.0; 0.0 ] @ List.init 15 (fun i -> 340.0 - 20.0 * float i)
+
+    /// The model over one turn and the lab's run beside it.
+    let private dialChart : ExperimentChart =
+        { ExperimentChart.emptyExperimentChart with
+            series = [ curve "Intensity" (List.init 19 (fun i -> 20.0 * float i, 0.05 * float i)); captured labRun ]
+            xAxisKind = RotationXAxis }
+
+    [<Fact>]
+    let ``a rotation chart's XY view sorts each series by x within one turn, and the chart keeps the capture order`` () =
+        match dialChart.xyViewSeries with
+        | [ modelled; measured ] ->
+            Assert.Equal(List.head dialChart.series, modelled)
+            Assert.Equal<float list>([ 0.0; 20.0; 40.0; 60.0; 60.0 ] @ List.init 14 (fun i -> 80.0 + 20.0 * float i) @ [ 360.0 ], xsOf measured)
+            // The two readings at 60 keep their capture order, the first capture before the last; the reading at 0°, between
+            // captures at 20° and 340°, is drawn at both ends of the turn (spec 0051 `.manual/012`).
+            Assert.Equal<float list>([ 3.0; 2.0; 1.0; 0.0; 18.0 ] @ List.init 14 (fun i -> 17.0 - float i) @ [ 3.0 ], capturesOf measured)
+        | other -> Assert.Fail($"expected two series, got %d{List.length other}")
+        // What the polar view draws.
+        Assert.Equal<float list>(labRun, xsOf (List.item 1 dialChart.series))
+
+    [<Fact>]
+    let ``a reading outside one turn is moved into it by whole turns, and 360 stays at the turn's end`` () =
+        let chart = { dialChart with series = [ captured [ 380.0; -20.0; 720.0; 360.0; 0.0 ] ] }
+        match chart.xyViewSeries with
+        | [ turned ] ->
+            // 720 is 0°, reached from the capture at 340°, so it is drawn at 360°; the readings at 0 and 360 beside it only
+            // stay as they read.
+            Assert.Equal<float list>([ 0.0; 20.0; 340.0; 360.0; 360.0 ], xsOf turned)
+            Assert.Equal<float list>([ 4.0; 0.0; 1.0; 2.0; 3.0 ], capturesOf turned)
+        | other -> Assert.Fail($"expected one series, got %d{List.length other}")
+
+    /// Spec 0051 `.manual/012`: optics-mueller's CPL-(QZ#0)-CPL turns the dial once, from 100° down through 0° and round
+    /// to 100° again. Its XY view spans the whole turn beside the model: the reading at 0° also closes the line at 360°.
+    [<Fact>]
+    let ``the committed CPL-(QZ#0)-CPL run's XY view spans the whole turn, its reading at 0° closing the line at 360°`` () =
+        let session = TestAppScope.openCommittedReadOnly (Softellect.Sys.Primitives.FolderName "ChartStyleTests") BerremanTestSupport.OpticsMuellerKit
+        try
+            let model = session.model
+            let experiment = model.experimentCollection.experiments |> List.find (fun experiment -> experiment.name.value = "CPL-(QZ#0)-CPL")
+            let chart = OpticalConstructor.Ui.TableAndElementRotationView.chartForExperiment model experiment
+            let measured =
+                match model.measuredSeriesOpt experiment with
+                | Some series -> series
+                | None -> failwith "CPL-(QZ#0)-CPL's lab rows must read"
+            let shown = { chart with series = chart.series @ [ measured ] }
+            Assert.Equal(RotationXAxis, shown.xAxisKind)
+            Assert.Equal(19, measured.points.Length)
+            for series in shown.xyViewSeries do
+                Assert.Equal((0.0, 360.0), ((List.head series.points).x, (List.last series.points).x))
+            let drawn = List.last shown.xyViewSeries
+            let atZero = measured.points |> List.filter (fun point -> point.x = 0.0) |> List.exactlyOne
+            Assert.Equal((atZero.y, atZero.y), ((List.head drawn.points).y, (List.last drawn.points).y))
+            Assert.Equal(measured.points.Length + 1, drawn.points.Length)
+        finally
+            try session.opened.library.kit.close () |> TestAppScope.readKitResult OpticalConstructor.Domain.Kit.KitFile.fileName
+            finally TestAppScope.assertCommittedUnchanged BerremanTestSupport.OpticsMuellerKit session.recorded
+
+    [<Fact>]
+    let ``an incidence or a non-angular chart's XY view draws its series as they are`` () =
+        let unordered = [ curve "Intensity" [ 60.0, 0.1; 20.0, 0.2; 40.0, 0.3 ] ]
+        let incidence = { twoSeries with series = unordered }
+        Assert.Equal<ExperimentControls.ChartSeries list>(unordered, incidence.xyViewSeries)
+        let wavelength = { wlChart with series = [ curve "Intensity" [ 800.0, 0.1; 400.0, 0.2; 600.0, 0.3 ] ] }
+        Assert.Equal<ExperimentControls.ChartSeries list>(wavelength.series, wavelength.xyViewSeries)
+
+    [<Fact>]
+    let ``a rotation chart's XY view spans 0 to 360 whatever its data covers, and any other chart fits its data`` () =
+        // The same 0…90° data as a rotation and as an incidence (spec 0051 `.manual/004`).
+        let rotation = { twoSeries with xAxisKind = RotationXAxis }
+        let s = defaultChartStyleState rotation
+        Assert.Equal(AutoFitAxis, s.xAxis.fit)
+        Assert.Equal(0.0, s.xAxis.min.value)
+        Assert.Equal(360.0, s.xAxis.max.value)
+        let turn = chartBounds rotation (allLeft rotation.series)
+        Assert.Equal<ChartAxisRange>({ lower = ChartAxisValue 0.0; upper = ChartAxisValue 360.0 }, turn.x)
+        Assert.Equal<ChartAxisRange>((dataBounds (allLeft rotation.series)).yLeft, turn.yLeft)
+        let fitted = dataBounds (allLeft twoSeries.series)
+        Assert.Equal<ChartBounds>(fitted, chartBounds twoSeries (allLeft twoSeries.series))
+        let incidenceStyle = defaultChartStyleState twoSeries
+        Assert.Equal<ChartAxisRange>(fitted.x, { lower = incidenceStyle.xAxis.min; upper = incidenceStyle.xAxis.max })
+        Assert.Equal<ChartBounds>(dataBounds (allLeft wlChart.series), chartBounds wlChart (allLeft wlChart.series))

@@ -25,6 +25,7 @@ open OpticalConstructor.Domain.WindowMode
 open OpticalConstructor.Domain.WorkbenchSettings
 open OpticalConstructor.Ui
 open OpticalConstructor.Tests
+open OpticalConstructor.Ui.Tests.UiDriver
 
 /// Spec 0046 — the Library's light-source editor: its pure MVU (name, wavelength in a chosen unit, Save
 /// through the user-sources store, the dirty exit gate), the Library window's Add source / Edit / Remove
@@ -143,13 +144,12 @@ module LightSourceEditorTests =
                         match intent with
                         | SE.NewSource mintedId -> "source-add:" + mintedId.value
                         | SE.EditSource s -> "source-edit:" + s.name.value)
-            requestClose = fun () -> calls.Add "close"
         }
 
     [<Fact>]
     let ``Add source opens the editor on a freshly minted source id`` () =
         let calls, context = libraryContext (SourceProxy.createInMemory ())
-        LW.updateLibraryWindow LW.AddSource (LW.initLibraryWindow context Browse) |> ignore
+        LW.updateLibraryWindow LW.AddSource (LW.initLibraryWindow context) |> ignore
         Assert.Equal(1, calls.Count)
         // Spec 0050 §3.3: the minted id is the canonical string of a GUID, as a sample's is.
         let prefix = "source-add:"
@@ -165,7 +165,7 @@ module LightSourceEditorTests =
         let mine : SourcePreset = { id = Placement.ElementValueId "src-mine"; name = EntryName "My line"; waveLength = WaveLength.nm 450.0<nm>; tuning = FixedLine; protection = UserManaged }
         Assert.Equal(Ok (), sources.saveSource mine)
         let calls, context = libraryContext sources
-        let m0 = LW.initLibraryWindow context Browse
+        let m0 = LW.initLibraryWindow context
         Assert.Contains("src-mine", m0.filteredEntries |> List.map (fun e -> e.entryId.value))
         let selected = LW.updateLibraryWindow (LW.SelectLibraryEntry (OpticalConstructor.Domain.Placement.ElementValueId "src-mine")) m0
         Assert.Equal(Some mine, selected.editableSource)
@@ -181,7 +181,7 @@ module LightSourceEditorTests =
     [<Fact>]
     let ``a seeded source is protected: no Edit, and Remove refuses with the reason`` () =
         let calls, context = libraryContext (SourceProxy.createInMemory ())
-        let selected = LW.updateLibraryWindow (LW.SelectLibraryEntry PresetIds.euv13p5) (LW.initLibraryWindow context Browse)
+        let selected = LW.updateLibraryWindow (LW.SelectLibraryEntry PresetIds.euv13p5) (LW.initLibraryWindow context)
         Assert.Equal(None, selected.editableSource)
         LW.updateLibraryWindow LW.EditSelectedEntry selected |> ignore
         Assert.Empty(calls)
@@ -194,14 +194,14 @@ module LightSourceEditorTests =
     /// The Main readout text for `model` (the scene rendered once headless).
     let private readoutOf (model : Scene.TableAndElementRotationModel) : string =
         let window = Window(Width = 980.0, Height = 900.0)
-        window.Content <- Avalonia.FuncUI.Component(fun _ -> Scene.mainView model ignore)
+        window.Content <- Avalonia.FuncUI.Component(fun _ -> UiDriver.editableTableView model ignore)
         window.Show()
         Dispatcher.UIThread.RunJobs()
         let text =
             window.GetVisualDescendants()
             |> Seq.tryPick (fun v ->
                 match v with
-                | :? TextBlock as t when t.Name = ConstructorUiId.teReadout.value -> Some t.Text
+                | :? TextBlock as t when UiDriver.hasId ConstructorUiId.teReadout.value t -> Some t.Text
                 | _ -> None)
             |> Option.defaultValue ""
         window.Close()
@@ -223,27 +223,8 @@ module LightSourceEditorTests =
 
     // ------------------------------ the editor window (headless) ------------------------------
 
-    let private clickOn (window : Window) (autoId : string) : unit =
-        let found =
-            window.GetVisualDescendants()
-            |> Seq.tryPick (fun v ->
-                match v with
-                | :? Border as b when AutomationProperties.GetAutomationId b = autoId && b.IsEffectivelyVisible -> Some b
-                | _ -> None)
-        match found with
-        | None -> Assert.Fail($"%s{autoId} was not found")
-        | Some b ->
-            match Option.ofNullable (b.TranslatePoint(Point(b.Bounds.Width / 2.0, b.Bounds.Height / 2.0), window)) with
-            | Some c ->
-                window.MouseDown(c, MouseButton.Left, RawInputModifiers.None)
-                Dispatcher.UIThread.RunJobs()
-                if window.IsVisible then
-                    window.MouseUp(c, MouseButton.Left, RawInputModifiers.None)
-                    Dispatcher.UIThread.RunJobs()
-            | None -> Assert.Fail($"%s{autoId} has no on-screen position")
-
     let private typeInto (window : Window) (name : string) (text : string) : unit =
-        match window.GetVisualDescendants() |> Seq.tryPick (fun v -> match v with :? TextBox as t when t.Name = name -> Some t | _ -> None) with
+        match window.GetVisualDescendants() |> Seq.tryPick (fun v -> match v with :? TextBox as t when UiDriver.hasId name t -> Some t | _ -> None) with
         | Some box ->
             box.Text <- text
             Dispatcher.UIThread.RunJobs()
@@ -267,3 +248,20 @@ module LightSourceEditorTests =
                 Assert.Equal("Typed KrF", s.name.value)
                 Assert.True(abs (nmOf s.waveLength - 248.4) < 1.0e-9)
             | other -> Assert.Fail($"expected the typed source, got %A{other}"))
+
+    /// Spec 0051 `.manual/012`: a dirty editor's Cancel keeps Save and Cancel and asks directly under their row.
+    [<Fact>]
+    [<Trait("Category", "ui-smoke")>]
+    let ``a dirty editor's Cancel asks "Discard unsaved changes?" under the row with Cancel`` () =
+        HeadlessSession.run (fun () ->
+            let sources = SourceProxy.createInMemory ()
+            let window = LightSourceEditorWindow(sources, SE.NewSource (Placement.ElementValueId "src-dirty"))
+            window.Show()
+            Dispatcher.UIThread.RunJobs()
+            try
+                typeInto window ConstructorUiId.sourceNameBox.value "Unsaved source"
+                clickOn window ConstructorUiId.sourceCancelButton.value
+                Assert.True(window.IsVisible, "a dirty Cancel asks first")
+                Assert.True(UiDriver.isPresent window ConstructorUiId.sourceSaveButton.value, "Save and Cancel stay while the confirm asks")
+                UiDriver.assertQuestionUnderCancel window ConstructorUiId.sourceCancelButton.value ConstructorUiId.sourceExitConfirm.value
+            finally window.Close())

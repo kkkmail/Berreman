@@ -105,7 +105,7 @@ module KitOpeningTests =
                 Assert.Empty opened.pendingDecisions
                 Assert.Empty opened.overlay.snapshots
                 Assert.Empty opened.overlay.replacements
-                Assert.True(File.Exists(Path.Combine(folder.value.value, ".kit-json")))
+                Assert.True(File.Exists(Path.Combine(folder.value.value, ".optics-kit")))
                 Assert.True(Directory.Exists(Path.Combine(folder.value.value, "data")))
                 Assert.True(Directory.Exists(Path.Combine(folder.value.value, "library")))
                 Assert.True(File.Exists(Path.Combine(folder.value.value, ".oc", "lock"))))
@@ -516,18 +516,18 @@ module KitOpeningTests =
         withOpeningFolder (fun folder _ _ ->
             let answering : KitFolderPicker =
                 {
-                    pickKitFolder = fun () -> async { return Some folder }
+                    pickKitFolder = fun _ -> async { return Some folder }
                 }
             let picked = ResizeArray<KitFolder>()
-            answering.pickThen picked.Add
+            answering.pickThen ChooseKitFolder picked.Add
             Assert.Equal<KitFolder list>([ folder ], List.ofSeq picked)
 
             let cancelling : KitFolderPicker =
                 {
-                    pickKitFolder = fun () -> async { return None }
+                    pickKitFolder = fun _ -> async { return None }
                 }
             let cancelled = ResizeArray<KitFolder>()
-            cancelling.pickThen cancelled.Add
+            cancelling.pickThen ChooseKitFolder cancelled.Add
             Assert.Empty cancelled
             Assert.False(Directory.Exists folder.value.value))
 

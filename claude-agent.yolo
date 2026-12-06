@@ -10,15 +10,19 @@
       "comment": "Repo path"
     },
     {
-      "path": "C:/GitHub/AI-Strategy-Generator-UPGRADE",
-      "comment": "Repo path"
-    },
-    {
       "path": "C:/GitHub/Softellect",
       "comment": "Repo path"
     },
     {
       "path": "C:/GitHub/Berreman",
+      "comment": "Repo path"
+    },
+    {
+      "path": "C:/GitHub/Physics",
+      "comment": "Repo path"
+    },
+    {
+      "path": "C:/GitHub/CoreClm",
       "comment": "Repo path"
     },
     {
@@ -34,12 +38,20 @@
       "comment": "Codex global folder"
     },
     {
+      "path": "C:/Mermaid/",
+      "comment": "Mermaid global folder"
+    }, 
+    {
       "path": "C:/Android/Sdk",
       "comment": "Android SDK — for build tooling"
     },
     {
       "path": "C:/GitHub/optics-mueller",
       "comment": "Mueller matrix measurement experiment"
+    },
+    {
+      "path": "C:/Android/jdk",
+      "comment": "Android JDK — for build tooling"
     }
   ],
 
@@ -51,6 +63,14 @@
     {
       "path": "{{USERPROFILE}}/.android",
       "comment": "Android SDK — read-only access for build tooling"
+    },
+    {
+      "path": "C:/GitHub/harness2",
+      "comment": "Google harness2"
+    },
+    {
+      "path": "C:/GitHub/AI-Strategy-Generator-DRIVER",
+      "comment": "AI Strategy Generator DRIVER folder: the copy of ASG that runs an upgrade of the ASG repo above. Read-only: no agent edits the driver. It may be absent on this machine; every script then warns and skips it."
     }
   ],
 
