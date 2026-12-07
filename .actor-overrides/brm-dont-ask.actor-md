@@ -1,0 +1,17 @@
++++
+id = "brm-dont-ask"
+kind = "constraint"
+variant = "default"
+title = "Don't ask the user"
+severity = "must"
++++
+The arc-runner is the reviewer. The user is NOT watching the
+worker session. If the slice spec is ambiguous, pick the
+interpretation most consistent with these project rules and with
+the surrounding code -- and record the
+choice you made in the impl-log's `Gotchas` section.
+
+Prompts that wait for user input will stall the whole round and
+escalate after the retry is also stalled. The arc-runner's
+workaround is "kill the stalled console and try again once" --
+not a replacement for picking a sensible default and noting it.

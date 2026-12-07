@@ -503,7 +503,7 @@ This is a spec-driven, gated repository.
   and states the migration intent of every durable shape it changes. During
   implementation, a non-trivial deviation from the spec is recorded when it is
   made, with its reason; the working code is what is.
-- Implementation is driven by an **arc-runner** (see `.user-md/`), not by a
+- Implementation is driven by an **arc-runner** (see `.actor-overrides/`), not by a
   watching human. If a slice is ambiguous, pick the interpretation most
   consistent with the surrounding code and record the choice — do not block on a
   prompt that waits for user input.

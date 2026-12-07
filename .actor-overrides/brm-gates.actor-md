@@ -1,0 +1,38 @@
++++
+id = "brm-gates"
+kind = "constraint"
+variant = "default"
+title = "Gates"
+severity = "must"
++++
+The arc-runner reads each step's gate roster from
+the per-step snapshot `specs/<NNN>/.slices/<step>.gates`, which the
+step-compiler regenerates at boot from the spec's frozen
+`.spec-gates`. The descriptors live under `.gates/`:
+
+- `build` -- `dotnet build` of the solution;
+- `unit-tests` -- `BerremanTests`;
+- `constructor-unit-tests` -- `OpticalConstructor.Tests`;
+- `ui-smoke` and `ui-tests` -- `OpticalConstructor.Ui.Tests`, split by
+  the `Category=ui-smoke` trait;
+- `elevation` and `elevation-full` -- the ELEV analyzers over the
+  projects a step touches (plus their dependents), and over every
+  project.
+
+The step's `.gates` snapshot is the truth for the step; do not
+duplicate it here. What you need to know while implementing:
+
+- **Every step runs every gate in its roster**, in the order
+  declared. The first failure short-circuits.
+- **`count_at_least` gates** (the test gates) pass when the captured
+  count is at least the baseline from the prior green step's
+  checkpoint record (`.checkpoints-json`, maintained by the
+  arc-runner). You never author baselines yourself.
+- **The tree is ELEV-clean.** The known-findings list
+  (`Elevation/elevation-known-findings.json`) is empty, so every ELEV
+  finding (ELEV004 excepted) fails `elevation`:
+  - every line you write is ELEV-clean;
+  - never add an entry to the list, and never edit
+    `.elevation-analyzers.json` or the analyzers to silence a finding;
+  - a mark (`[<ElevationBoundary>]`, `[<NumericCarrier>]`) goes on a
+    declaration, never on a module, and only where AGENTS.md allows it.

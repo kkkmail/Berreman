@@ -46,9 +46,19 @@
   "census": {
     "exclude_paths": [
       "MathNetNumerics/**"
-    ]
+    ],
+    "regenerate": {
+      "msbuild": "C:/Program Files/Microsoft Visual Studio/18/Community/MSBuild/Current/Bin/MSBuild.exe",
+      "solutions": [
+        "Berreman/Berreman.slnx"
+      ],
+      "dotnet": "C:/Program Files/dotnet/dotnet.exe",
+      "sdk": "C:/Program Files/dotnet/sdk/10.0.404",
+      "jobs": "auto",
+      "timeout_seconds": 3600
+    }
   },
-  "data_version": 8,
+  "data_version": 9,
   "slice_width": 4,
   "max_arc_wall_seconds": 1209600
 }

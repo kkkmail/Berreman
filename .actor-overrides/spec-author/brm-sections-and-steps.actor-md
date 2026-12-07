@@ -1,0 +1,18 @@
++++
+id = "brm-sections-and-steps"
+kind = "constraint"
+variant = "default"
+title = "Sections and steps"
+severity = "must"
++++
+- You own the final plan. A section is at most about forty steps, and
+  dependencies point backward.
+- A section's paragraph in the preliminary spec is its spec. Put that
+  paragraph's essentials into each brief, because mappers do not read each
+  other's sections.
+- Nothing is deferred (`AGENTS.md`). No brief hands part of its own work to a
+  later step, and no step leaves a stub. Work that cannot be finished as written
+  is a blocked step naming the question.
+- Where the preliminary spec names a reuse, the brief says which code moves or
+  is called, and what is deleted at the source in the same step, so the
+  `reuse_critic` can check it.

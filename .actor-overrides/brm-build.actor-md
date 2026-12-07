@@ -1,0 +1,17 @@
++++
+id = "brm-build"
+kind = "constraint"
+variant = "default"
+title = "Build tool"
+severity = "must"
++++
+```
+dotnet build Berreman.slnx -c Release
+```
+
+Run it from the `Berreman/` subdirectory, which is where the `build` gate's `cwd`
+is set. It is exactly what the gate runs.
+
+- **Release only and x64 only.** Use `dotnet`, never MSBuild.
+- **Zero warnings from our code.** The only exempt warnings are the NuGet
+  advisories that AGENTS.md lists.

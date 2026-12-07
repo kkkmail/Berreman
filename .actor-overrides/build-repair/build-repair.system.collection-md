@@ -1,0 +1,15 @@
++++
+id = "build-repair.system"
+mode = "extend"
+base = "sha256:8ee2581ce95becfa1e29a0abd183ecf6ed44e6bb89219e9379f56ac99db903fa"
++++
+- add heading "Project rules" at end
+- add brm-project-shape at end
+- add brm-build at end
+- add brm-testing at end
+- add brm-gates at end
+- add brm-code-style at end
+- add brm-commit-attribution at end
+- add brm-dont-ask at end
+- add heading "Standing operator rulings" at end
+- add brm-standing-rulings at end

@@ -1,0 +1,29 @@
++++
+id = "brm-gates-seam-of-change"
+kind = "constraint"
+variant = "default"
+title = "Choosing a step's gates"
+severity = "must"
++++
+A step runs only the gates that cover the seam of its change.
+
+- **`build`** on every step that edits a file the solution compiles.
+- **`elevation`** on every step that edits an `.fs` or `.fsproj`, and on no
+  other step.
+- **`elevation-full`** at the final step only. The scoped `elevation` already
+  analyzes every project that references a changed one.
+- **`constructor-unit-tests`** and **`ui-smoke`** (whole suites under a minute)
+  on the steps that touch their code.
+- **`ui-tests`** selected by the classes the step touches (`gate_selection`);
+  whole at the final step only.
+- **`unit-tests`** (`BerremanTests`, about 52 minutes whole; single inverse
+  classes up to 997 s) selected by class only, on the steps its `applies_to`
+  matches; whole at the final step only.
+- **`kit-acceptance`** on the steps that touch the Study, run-law or import code,
+  or the acceptance test files.
+- **A step that edits no file runs no gate.** Its `how_to` never asks the worker
+  to run tests or the elevation driver by hand, and its `acceptance` names only
+  gates the step runs.
+
+`count_at_least` baselines never regress. A test that moves between projects
+counts in its new project in the same step.

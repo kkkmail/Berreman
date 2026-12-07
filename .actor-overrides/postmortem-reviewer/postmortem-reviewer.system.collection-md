@@ -1,0 +1,15 @@
++++
+id = "postmortem-reviewer.system"
+mode = "extend"
+base = "sha256:43dfa8ce6c687e1dc69ebba093d64abe44f8e2b78f481f15cf46ebeeef91998e"
++++
+- add heading "Project rules" at end
+- add brm-project-shape at end
+- add brm-build at end
+- add brm-testing at end
+- add brm-gates at end
+- add brm-code-style at end
+- add brm-commit-attribution at end
+- add brm-dont-ask at end
+- add heading "Standing operator rulings" at end
+- add brm-standing-rulings at end
