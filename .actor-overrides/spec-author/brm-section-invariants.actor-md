@@ -1,0 +1,16 @@
++++
+id = "brm-section-invariants"
+kind = "constraint"
+variant = "default"
+title = "Section invariants"
+severity = "must"
++++
+- Declare an invariant on every section AFTER the one that establishes its rule.
+  It runs after every step, so never declare it on the section that makes it
+  true.
+- Commands contain no backslash; use `-F` for literal text.
+- Every spec declares these on all its sections:
+  - `ASSERT_INVARIANT elev-list-empty must-find-nothing: git grep -n -F "ELEV0" -- Elevation/elevation-known-findings.json`
+  - `ASSERT_INVARIANT no-vstest must-find-nothing: git grep -n -E "Microsoft.NET.Test.Sdk|xunit.runner.visualstudio|Xunit.SkippableFact|IsTestingPlatformApplication" -- "*.fsproj" "*.props" "*.targets"`
+- Add one wherever a brief says "nothing may name X". The preliminary spec lists
+  its own.

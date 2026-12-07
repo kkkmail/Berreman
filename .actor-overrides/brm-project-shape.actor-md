@@ -1,0 +1,24 @@
++++
+id = "brm-project-shape"
+kind = "context"
+variant = "default"
+title = "Project shape"
++++
+**Canonical source:** `./AGENTS.md` (repo root; `CLAUDE.md` only
+imports it). Read it in full before the first edit: it is the
+restart point, the style guide and the rule book.
+
+In short, one solution, `Berreman/Berreman.slnx` (x64 only), holds two things:
+
+- **the solver**: `Berreman/Berreman/` (Core), `Berreman/OpticalModel/`,
+  `Berreman/OpticalProperties/` and `Berreman/Analytics/`, shipped as
+  NuGet packages, over the vendored `MathNetNumerics/` projects;
+- **Optical Constructor**: `Berreman/OpticalConstructor/` (Domain,
+  Optimization, Storage, Seeding, Database, Controls, Ui, App, and the
+  TestWindows diagnostic heads), an Avalonia FuncUI desktop app.
+
+The test projects are `Berreman/BerremanTests/`,
+`OpticalConstructor.Tests/` and `OpticalConstructor.Ui.Tests/`
+(Avalonia.Headless). There is no Android, no device and no emulator.
+`BerremanRunner/` and `BerremanModelGenerator/` are stale and are not
+in the solution.

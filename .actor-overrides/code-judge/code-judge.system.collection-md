@@ -1,0 +1,15 @@
++++
+id = "code-judge.system"
+mode = "extend"
+base = "sha256:87be90bb6ec7227b2d1ea71a4a70c252eb1a2fa058433f9d1481409466f2abba"
++++
+- add heading "Project rules" at end
+- add brm-project-shape at end
+- add brm-build at end
+- add brm-testing at end
+- add brm-gates at end
+- add brm-code-style at end
+- add brm-commit-attribution at end
+- add brm-dont-ask at end
+- add heading "Standing operator rulings" at end
+- add brm-standing-rulings at end

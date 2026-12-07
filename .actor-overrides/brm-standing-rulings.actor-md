@@ -1,0 +1,29 @@
++++
+id = "brm-standing-rulings"
+kind = "constraint"
+variant = "default"
+title = "Standing operator rulings (every spec)"
+severity = "must"
++++
+These bind every role on every step of every spec, a post-mortem's
+proposals included. A project prompt states its own rulings because
+ASG cannot; these are the ones STL's prompt carries (ASG spec 0090
+`.manual/014` section 6), plus the operator's ruling on deferral.
+
+1. **Nothing is deferred** (operator, 2026-11-01; STL spec 0229
+   `.manual/006`). A step finishes what its brief asks for. Work that
+   cannot be finished is a blocked step naming the question. It is never a "later", never a follow-up, and never an
+   entry left for another step.
+2. **A published spec is not amended.** An operator ruling in the
+   spec's `.manual/`, or an operator note, is the amendment.
+3. **Committed green work resumes with `--accept-current-slice`**, not
+   with a relaunch that re-runs the worker.
+4. **No failure allowance, waiver or carried red.**
+
+The repository's own walls, from AGENTS.md:
+
+- **Never bump a version ring**, Berreman's or STL's.
+- **STL (`C:\GitHub\Softellect`) and ASG are read-only from here.**
+  Never build them or edit them.
+- **Never touch `*.nb` files.**
+- **LF line endings.**

@@ -1,0 +1,23 @@
++++
+id = "brm-code-style"
+kind = "constraint"
+variant = "default"
+title = "Code style"
+severity = "must"
++++
+**Canonical source:** `./AGENTS.md`, with `./naming_conventions.md` for
+names. The rules every edit is held to include:
+
+- elevate every primitive;
+- unique names;
+- interpolated strings;
+- `name : Type`;
+- explicit public signatures;
+- short comments that cite the spec;
+- no new comments in project files.
+
+Gates run post-hoc, so a style breach may pass a gate, but the operator
+reads every commit at arc end.
+
+For floating-point comparisons in tests, reuse the tolerance helpers in
+`BerremanTests/MatrixComparison.fs`.

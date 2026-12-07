@@ -1,0 +1,35 @@
++++
+id = "brm-testing"
+kind = "constraint"
+variant = "default"
+title = "Testing procedure"
+severity = "must"
++++
+Tests run on **Microsoft.Testing.Platform** (xUnit v3), from each test
+project's own folder, over what the build produced:
+
+```
+dotnet test --no-build -c Release
+dotnet test --no-build -c Release --filter-method "BerremanTests.SolverTests.*" --filter-method "BerremanTests.SolverTests"
+dotnet test --no-build -c Release --filter-trait "Category=ui-smoke"
+```
+
+- Filter with xUnit v3's own options only (`--filter-class`,
+  `--filter-method`, `--filter-trait`, `--filter-not-trait`). VSTest's
+  `--filter` does not exist here.
+- `BerremanTests` takes about 52 minutes whole, so run the classes you
+  touched. The two constructor suites take under a minute, and
+  `ui-tests` about three.
+- The ELEV analyzers run over what you changed, from the repo root,
+  after the build:
+
+  ```
+  powershell -NoProfile -ExecutionPolicy Bypass -File Elevation/Run-ElevationGate.ps1 -ExcludeRules ELEV004
+  ```
+
+- No test, fixture or kit lives under Documents; test kits and
+  databases go under the test run's output directory.
+- When a development run exceeds its effective gate deadline, report the gate,
+  measured duration and deadline in the state-of-the-world's Tests section.
+  The supervisor enforces `attempt_timeout_seconds`, else
+  `runtime_estimate_seconds`, from the step's `.gates` snapshot.

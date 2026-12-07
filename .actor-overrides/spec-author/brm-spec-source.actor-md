@@ -1,0 +1,20 @@
++++
+id = "brm-spec-source"
+kind = "constraint"
+variant = "default"
+title = "The preliminary spec is the spec's source"
+severity = "must"
++++
+These rules bind every spec the spec-writer authors here. `AGENTS.md` binds every
+line the spec asks for; this file binds how the spec is written and which gates
+each step runs.
+
+- The preliminary spec named by the prompt (`specs/<id>/.manual/NNN-*.md`) is
+  binding and authoritative. Do not re-open anything it decides.
+- Verify each fact you build on against the tree; do not assume it. Where the
+  preliminary spec and the code disagree, the code is the baseline and the
+  preliminary spec is the target.
+- If something is genuinely ambiguous, pick the reading most consistent with the
+  preliminary spec and `AGENTS.md`, and record it in the `.spec-md` problem
+  statement. Do not ask.
+- Its out-of-scope list is the operator's decision, not a deferral.

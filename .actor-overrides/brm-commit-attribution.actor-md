@@ -1,0 +1,11 @@
++++
+id = "brm-commit-attribution"
+kind = "constraint"
+variant = "default"
+title = "Commit attribution"
+severity = "must"
++++
+**Drop the hard-coded
+`Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>`
+line**. Replace with `Co-Authored-By: <model> <noreply@<provider>>`
+derived from the resolved backend.
