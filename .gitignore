@@ -348,3 +348,7 @@ ASALocalRun/
 
 # The repository root's .artifacts/ is tool scratch, like /specs/*/.artifacts/ (ASG 0090 .manual/022 B20).
 /.artifacts/
+
+# ASG arc-runner event log: stats, postmortems and gate replays read it, so it is committed like the
+# rest of the spec folder. Re-includes what "*.log" above hides (ASG 0106 .manual/004).
+!/specs/*/.manifest-arc-runner.log
