@@ -46,7 +46,7 @@
     installed SDK. No project carries its own `PackageReference Update="FSharp.Core"` any more.
   -->
   <PropertyGroup>
-    <FSharpCoreImplicitPackageVersion>10.1.402</FSharpCoreImplicitPackageVersion>
+    <FSharpCoreImplicitPackageVersion>10.1.405</FSharpCoreImplicitPackageVersion>
   </PropertyGroup>
 
 </Project>

@@ -51,10 +51,10 @@
     <PackageVersion Include="Giraffe.ViewEngine.StrongName" Version="2.0.0-alpha1" />
     <PackageVersion Include="JsonSchema.Net" Version="9.4.0" />
     <PackageVersion Include="Markdig" Version="1.4.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.400" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.13" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.13" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.405" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
     <PackageVersion Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" />
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.2" />
     <PackageVersion Include="OpenTK" Version="4.9.4" />
@@ -62,8 +62,8 @@
     <PackageVersion Include="ScottPlot.Avalonia" Version="5.1.59" />
     <PackageVersion Include="Softellect.Analyzers" Version="10.1.402.136" />
     <PackageVersion Include="Softellect.DistributedProcessing.SolverRunner" Version="10.1.301.54" />
-    <PackageVersion Include="Softellect.Sys" Version="10.1.402.136" />
-    <PackageVersion Include="System.Management" Version="10.0.15" />
+    <PackageVersion Include="Softellect.Sys" Version="10.1.405.171" />
+    <PackageVersion Include="System.Management" Version="10.0.16" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.2" />
   </ItemGroup>
   <ItemGroup Condition="'$(ManagePackageVersionsCentrally)' != 'true'">

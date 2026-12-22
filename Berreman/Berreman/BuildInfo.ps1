@@ -1,1 +1,1 @@
-[string] $global:buildNumber = "10.1.402.7"
+[string] $global:buildNumber = "10.1.405.8"

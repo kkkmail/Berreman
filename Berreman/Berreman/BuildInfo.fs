@@ -13,11 +13,11 @@ module BuildInfo =
 
     /// The app's build number — the fourth component of the version.
     [<Literal>]
-    let BuildNumber = 7
+    let BuildNumber = 8
 
     /// The app's `major.minor.patch` — its `FSharp.Core` package version.
     [<Literal>]
-    let VersionPrefix = "10.1.402"
+    let VersionPrefix = "10.1.405"
 
     /// The app's full version, `<VersionPrefix>.<BuildNumber>`.
     type AppVersion =
