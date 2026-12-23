@@ -2,13 +2,13 @@ namespace OpticalConstructor.Tests
 
 open System
 open System.Globalization
-open Microsoft.FSharp.Reflection
 open Xunit
 open Softellect.Sys.Primitives
 open OpticalConstructor.Domain.MaterialLibrary
 open OpticalConstructor.Domain.LibraryEntryFiles
 open OpticalConstructor.Domain.Kit
 open OpticalConstructor.Domain.ExperimentDataLoad
+open OpticalConstructor.Tests.ClosedSetCases
 
 module KitTests =
 
@@ -470,6 +470,7 @@ module KitTests =
     /// A closed set's `all` is `cases` in order, every case of the union, tagged 1 to n and read back by `tryOfWire`,
     /// with 0 and n + 1 refused, and each case renders its text (spec 0050 S9.2).
     let private assertClosedSet<'Tag when 'Tag : equality>
+        (everyCase : 'Tag list)
         (all : 'Tag list)
         (tagOf : 'Tag -> int)
         (tryOfWire : int -> 'Tag option)
@@ -478,7 +479,7 @@ module KitTests =
         : unit =
         let count = List.length cases
         Assert.Equal<'Tag list>(cases |> List.map fst, all)
-        Assert.Equal(count, FSharpType.GetUnionCases(typeof<'Tag>).Length)
+        Assert.Equal<'Tag list>(everyCase, all)
         Assert.Equal<int list>([ 1 .. count ], all |> List.map tagOf)
 
         for case, text in cases do
@@ -491,13 +492,13 @@ module KitTests =
     [<Fact>]
     let ``the closed sets of an import profile round-trip their disk tags and render their texts`` () : unit =
         [ CommaDelimiter, "comma"; SemicolonDelimiter, "semicolon"; TabDelimiter, "tab" ]
-        |> assertClosedSet DataDelimiter.all (fun delimiter -> delimiter.value) DataDelimiter.tryOfWire (fun delimiter -> delimiter.text)
+        |> assertClosedSet everyDataDelimiter DataDelimiter.all (fun delimiter -> delimiter.value) DataDelimiter.tryOfWire (fun delimiter -> delimiter.text)
 
         [ HeaderOnFirstRow, "first row is a header"; NoHeaderRow, "no header row" ]
-        |> assertClosedSet HeaderRowChoice.all (fun header -> header.value) HeaderRowChoice.tryOfWire (fun header -> header.text)
+        |> assertClosedSet everyHeaderRowChoice HeaderRowChoice.all (fun header -> header.value) HeaderRowChoice.tryOfWire (fun header -> header.text)
 
         [ ByteOrderMarkPresent, "byte-order mark"; ByteOrderMarkAbsent, "no byte-order mark" ]
-        |> assertClosedSet ByteOrderMark.all (fun mark -> mark.value) ByteOrderMark.tryOfWire (fun mark -> mark.text)
+        |> assertClosedSet everyByteOrderMark ByteOrderMark.all (fun mark -> mark.value) ByteOrderMark.tryOfWire (fun mark -> mark.text)
 
         [
             DegreeColumnUnit, "°"
@@ -507,10 +508,10 @@ module KitTests =
             ElectronVoltColumnUnit, "eV"
             WavenumberColumnUnit, "cm⁻¹"
         ]
-        |> assertClosedSet ScanColumnUnit.all (fun columnUnit -> columnUnit.value) ScanColumnUnit.tryOfWire (fun columnUnit -> columnUnit.text)
+        |> assertClosedSet everyScanColumnUnit ScanColumnUnit.all (fun columnUnit -> columnUnit.value) ScanColumnUnit.tryOfWire (fun columnUnit -> columnUnit.text)
 
         [ RawDialReading, "raw dial reading"; PhysicalScanValue, "physical value" ]
-        |> assertClosedSet ScanReading.all (fun reading -> reading.value) ScanReading.tryOfWire (fun reading -> reading.text)
+        |> assertClosedSet everyScanReading ScanReading.all (fun reading -> reading.value) ScanReading.tryOfWire (fun reading -> reading.text)
 
         Assert.Equal(',', CommaDelimiter.character)
         Assert.Equal(';', SemicolonDelimiter.character)
@@ -625,22 +626,24 @@ module KitTests =
                 MuellerElementCountErr "m33 has no column", "a Mueller mapping needs each of m00…m33 once: m33 has no column"
             ]
 
-        Assert.Equal(FSharpType.GetUnionCases(typeof<ImportProfileError>).Length, cases.Length)
-
         for error, expected in cases do
             Assert.Equal<string>(expected, error.describe)
 
-        let reasons =
+        // No wildcard: FS0025 is an error here, so a case added later fails the build until it is numbered; raise the count below with it.
+        let numbers, reasons =
             cases
             |> List.map (fun (error, _) ->
                 match error with
-                | BlankProfileNameErr reason
-                | BuiltInProfileNameErr reason
-                | DuplicateProfileNameErr reason
-                | SignalColumnCountErr reason
-                | MixedReadingColumnsErr reason
-                | RepeatedRoleErr reason
-                | MuellerElementCountErr reason -> reason)
+                | BlankProfileNameErr reason -> 1, reason
+                | BuiltInProfileNameErr reason -> 2, reason
+                | DuplicateProfileNameErr reason -> 3, reason
+                | SignalColumnCountErr reason -> 4, reason
+                | MixedReadingColumnsErr reason -> 5, reason
+                | RepeatedRoleErr reason -> 6, reason
+                | MuellerElementCountErr reason -> 7, reason)
+            |> List.unzip
+
+        Assert.Equal<int list>([ 1 .. 7 ], numbers)
 
         for (error, _), reason in List.zip cases reasons do
             Assert.Contains(reason, error.describe)

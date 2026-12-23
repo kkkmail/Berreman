@@ -231,7 +231,7 @@ module LibraryDatabaseStore =
         member _.origin : LibraryDatabaseOrigin = origin
 
         [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught here and mapped to a typed error")>]
-        member _.run<'Outcome> (work : LibraryDbContext -> 'Outcome) : Result<'Outcome, StorageError> =
+        member internal _.run<'Outcome> (work : LibraryDbContext -> 'Outcome) : Result<'Outcome, StorageError> =
             try
                 lock syncRoot (fun () ->
                     // Spec 0050 S2.1: EF would reopen a closed connection, reviving a disposed handle.

@@ -34,6 +34,7 @@ Write-Fixture 'Berreman/Berreman.slnx' @'
 Write-Fixture 'Berreman/Core/Core.fsproj' '<Project><ItemGroup><Compile Include="Core.fs" /></ItemGroup></Project>'
 Write-Fixture 'Berreman/App/App.fsproj' '<Project><ItemGroup><Compile Include="App.fs" /><ProjectReference Include="../Core/Core.fsproj" /></ItemGroup></Project>'
 Write-Fixture 'Berreman/Independent/Independent.fsproj' '<Project><ItemGroup><Compile Include="Independent.fs" /></ItemGroup></Project>'
+Write-Fixture 'Berreman/UnitTests/UnitTests.fsproj' '<Project><ItemGroup><Compile Include="Test.fs" /><ProjectReference Include="../Core/Core.fsproj" /></ItemGroup></Project>'
 Write-Fixture 'Elevation/elevation-known-findings.json' '{"version":1,"findings":[]}'
 $source = Join-Path $PSScriptRoot 'Run-ElevationGate.ps1'
 Copy-Item -LiteralPath $source -Destination (Join-Path $fixture 'Elevation/Run-ElevationGate.ps1')
@@ -67,18 +68,22 @@ exit $LASTEXITCODE
 $core = 'Berreman/Core/Core.fsproj'
 $app = 'Berreman/App/App.fsproj'
 $independent = 'Berreman/Independent/Independent.fsproj'
-$all = @($app, $core, $independent)
+$tests = 'Berreman/UnitTests/UnitTests.fsproj'
+$all = @($app, $core, $independent, $tests)
 $origin = 'a' * 40
 $cases = @(
     @{ name = 'standalone-clean'; expected = $all },
     @{ name = 'standalone-reports'; dirty = @(' M handoff.md'); expected = $all },
     @{ name = 'standalone-tests'; dirty = @(' M Berreman/UnitTests/Test.fs'); expected = $all },
     @{ name = 'standalone-mixed'; dirty = @(' M Berreman/Independent/Independent.fs'); committed = @('Berreman/Core/Core.fs'); expected = $all },
-    @{ name = 'arc-committed-with-reports'; arcBase = $origin; dirty = @(' M handoff.md'); committed = @('Berreman/Core/Core.fs'); expected = @($app, $core) },
+    @{ name = 'arc-committed-with-reports'; arcBase = $origin; dirty = @(' M handoff.md'); committed = @('Berreman/Core/Core.fs'); expected = @($app, $core, $tests) },
+    @{ name = 'arc-tests-only'; arcBase = $origin; dirty = @(' M Berreman/UnitTests/Test.fs'); expected = @($tests) },
+    @{ name = 'arc-vendor-only'; arcBase = $origin; dirty = @(' M MathNetNumerics/Vendor.fsproj'); expected = @() },
     @{ name = 'arc-mixed-untracked'; arcBase = $origin; dirty = @('?? Berreman/Independent/Independent.fs'); committed = @('Berreman/Core/Core.fs'); expected = $all },
     @{ name = 'explicit-base-union'; parameters = @{ Base = $origin }; dirty = @(' M Berreman/Independent/Independent.fs'); committed = @('Berreman/Core/Core.fs'); expected = $all },
     @{ name = 'explicit-base-no-dependents'; parameters = @{ Base = $origin; NoDependents = $true }; committed = @('Berreman/Core/Core.fs'); expected = @($core) },
-    @{ name = 'explicit-project'; parameters = @{ Project = @('Core') }; expected = @($app, $core) },
+    @{ name = 'explicit-project'; parameters = @{ Project = @('Core') }; expected = @($app, $core, $tests) },
+    @{ name = 'explicit-test-project'; parameters = @{ Project = @('UnitTests') }; expected = @($tests) },
     @{ name = 'explicit-project-no-dependents'; parameters = @{ Project = @('Core'); NoDependents = $true }; expected = @($core) },
     @{ name = 'explicit-all'; parameters = @{ All = $true }; expected = $all },
     @{ name = 'global-trigger'; parameters = @{ Base = $origin }; committed = @('Directory.Build.targets'); expected = $all },

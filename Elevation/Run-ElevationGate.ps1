@@ -35,9 +35,10 @@
     is judged whenever a project compiling its file was analyzed (every entry under -All). -NoKnownFindings fails
     on every finding.
 
-    In scope: every F# project of Berreman/Berreman.slnx except the vendored MathNetNumerics and the test
-    projects, which the analyzers exempt from every rule. The analyzers read each project's references as
-    built, so the build gate runs first.
+    In scope: every F# project of Berreman/Berreman.slnx except the vendored MathNetNumerics. The test projects
+    are in, as in STL's gate: the analyzers hold them to ELEV026 alone (no reflection in tests, STL spec 0256
+    .manual/002) and exempt them from every other rule. The analyzers read each project's references as built,
+    so the build gate runs first.
 
 .EXAMPLE
     # what the elevation gate runs
@@ -147,7 +148,7 @@ $solutionDir = Split-Path -Parent $solution
 $inScope = @()
 foreach ($m in [regex]::Matches((Get-Content -LiteralPath $solution -Raw), 'Project Path="([^"]+\.fsproj)"')) {
     $rel = ConvertTo-RepoRelative (Join-Path $solutionDir $m.Groups[1].Value)
-    if ($rel -like 'MathNetNumerics/*' -or $rel -match 'Tests\.fsproj$') { continue }
+    if ($rel -like 'MathNetNumerics/*') { continue }
     $inScope += $rel
 }
 $inScope = @($inScope | Sort-Object -Unique)

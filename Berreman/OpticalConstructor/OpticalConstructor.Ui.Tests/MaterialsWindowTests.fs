@@ -250,12 +250,7 @@ module MaterialsWindowTests =
             session.Dispatch(Action(action), System.Threading.CancellationToken.None).GetAwaiter().GetResult()
 
     let private exportPickerFolder (folder : FolderName) : IStorageFolder =
-        LibraryPickerStorageTestProxy.create<IStorageFolder> (fun methodInfo _ ->
-            match methodInfo.Name with
-            | "get_Path" -> box (Uri folder.value)
-            | "get_Name" -> box (Path.GetFileName folder.value)
-            | "Dispose" -> null
-            | _ -> invalidOp $"Unexpected export folder operation: {methodInfo.Name}")
+        PickerTestStorage.folder (Uri folder.value)
 
     let private mountExportView (window : HostWindow) (model : MW.MaterialsWindowModel)
         (observe : MW.MaterialsWindowMsg -> MW.MaterialsWindowModel -> unit) : unit =
@@ -373,26 +368,20 @@ module MaterialsWindowTests =
             let fileLeaf = FileName "Lab glass.material-json"
             let file = fileLeaf.combine folder
             let suggested = exportPickerFolder folder
-            let pickedFile =
-                LibraryPickerStorageTestProxy.create<IStorageFile> (fun methodInfo _ ->
-                    match methodInfo.Name with
-                    | "get_Path" -> box (Uri file.value)
-                    | "Dispose" -> null
-                    | _ -> invalidOp $"Unexpected export file operation: {methodInfo.Name}")
+            let pickedFile = PickerTestStorage.file (Uri file.value)
             let paths = ResizeArray<Uri>()
             let options = ResizeArray<FilePickerSaveOptions>()
             let mutable cancelPick = false
             let provider =
-                LibraryPickerStorageTestProxy.create<IStorageProvider> (fun methodInfo arguments ->
-                    match methodInfo.Name with
-                    | "get_CanSave" -> box true
-                    | "TryGetFolderFromPathAsync" ->
-                        paths.Add(unbox<Uri> arguments.[0])
-                        box (Task.FromResult<IStorageFolder> suggested)
-                    | "SaveFilePickerAsync" ->
-                        options.Add(unbox<FilePickerSaveOptions> arguments.[0])
-                        box (Task.FromResult<IStorageFile>(if cancelPick then null else pickedFile))
-                    | _ -> invalidOp $"Unexpected material save operation: {methodInfo.Name}")
+                PickerTestStorageProvider(
+                    canSave = true,
+                    resolveFolder = (fun path ->
+                        paths.Add path
+                        Task.FromResult<IStorageFolder> suggested),
+                    saveFile = (fun request ->
+                        options.Add request
+                        Task.FromResult<IStorageFile>(if cancelPick then null else pickedFile)))
+                    .storageProvider
             let configured =
                 {
                     context with
@@ -505,16 +494,15 @@ module MaterialsWindowTests =
             let paths = ResizeArray<Uri>()
             let options = ResizeArray<FolderPickerOpenOptions>()
             let provider =
-                LibraryPickerStorageTestProxy.create<IStorageProvider> (fun methodInfo arguments ->
-                    match methodInfo.Name with
-                    | "get_CanPickFolder" -> box true
-                    | "TryGetFolderFromPathAsync" ->
-                        paths.Add(unbox<Uri> arguments.[0])
-                        box (Task.FromResult<IStorageFolder> suggested)
-                    | "OpenFolderPickerAsync" ->
-                        options.Add(unbox<FolderPickerOpenOptions> arguments.[0])
-                        box (Task.FromResult<IReadOnlyList<IStorageFolder>> [| chosen |])
-                    | _ -> invalidOp $"Unexpected catalogue picker operation: {methodInfo.Name}")
+                PickerTestStorageProvider(
+                    canPickFolder = true,
+                    resolveFolder = (fun path ->
+                        paths.Add path
+                        Task.FromResult<IStorageFolder> suggested),
+                    openFolders = (fun request ->
+                        options.Add request
+                        Task.FromResult<IReadOnlyList<IStorageFolder>> [| chosen |]))
+                    .storageProvider
             let configured =
                 {
                     context with
@@ -891,20 +879,14 @@ module MaterialsWindowTests =
                 Assert.False(isPresent selectWindow id, "Import glass catalogue… is never offered in Select mode.")
             finally selectWindow.Close()
 
-            let pickedFile =
-                LibraryPickerStorageTestProxy.create<IStorageFile> (fun methodInfo _ ->
-                    match methodInfo.Name with
-                    | "get_Path" -> box (Uri file.value)
-                    | "Dispose" -> null
-                    | _ -> invalidOp $"Unexpected glass catalogue file operation: {methodInfo.Name}")
+            let pickedFile = PickerTestStorage.file (Uri file.value)
             let options = ResizeArray<FilePickerOpenOptions>()
             let provider =
-                LibraryPickerStorageTestProxy.create<IStorageProvider> (fun methodInfo arguments ->
-                    match methodInfo.Name with
-                    | "OpenFilePickerAsync" ->
-                        options.Add(unbox<FilePickerOpenOptions> arguments.[0])
-                        box (Task.FromResult<IReadOnlyList<IStorageFile>> [| pickedFile |])
-                    | _ -> invalidOp $"Unexpected glass catalogue pick operation: {methodInfo.Name}")
+                PickerTestStorageProvider(
+                    openFiles = (fun request ->
+                        options.Add request
+                        Task.FromResult<IReadOnlyList<IStorageFile>> [| pickedFile |]))
+                    .storageProvider
             let messages = ResizeArray<MW.MaterialsWindowMsg>()
             let window = MaterialsExportTestWindow(provider)
             try

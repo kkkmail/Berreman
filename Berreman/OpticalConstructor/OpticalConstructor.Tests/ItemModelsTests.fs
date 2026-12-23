@@ -1,6 +1,7 @@
 namespace OpticalConstructor.Tests
 
 open System
+open System.Reflection
 open Xunit
 open Berreman.Constants
 open Berreman.Geometry
@@ -201,8 +202,16 @@ module ItemModelsTests =
         for noise in shippedNoise do
             assertAxesWithin NoiseParam.decentLab.parameterAxes noise
 
-        for budget in [ typeof<AngleUncertainty>; typeof<ElementUncertainty>; typeof<ThroughputUncertainty>; typeof<NoiseParam> ] do
-            Assert.Equal("Softellect.Berreman.OpticalConstructor.Optimization", budget.Assembly.GetName().Name)
+        let budgetAssemblies : Assembly list =
+            [
+                typeof<AngleUncertainty>.Assembly
+                typeof<ElementUncertainty>.Assembly
+                typeof<ThroughputUncertainty>.Assembly
+                typeof<NoiseParam>.Assembly
+            ]
+
+        for assembly in budgetAssemblies do
+            Assert.Equal("Softellect.Berreman.OpticalConstructor.Optimization", assembly.GetName().Name)
 
     let private quarterWave = ParameterValue (Math.PI / 2.0)
 

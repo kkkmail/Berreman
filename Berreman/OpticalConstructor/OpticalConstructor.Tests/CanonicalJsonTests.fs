@@ -7,7 +7,6 @@ open System.Security.Cryptography
 open System.Text
 open System.Text.Json
 open System.Text.Json.Nodes
-open Microsoft.FSharp.Reflection
 open Xunit
 open Berreman.Constants
 open Berreman.Geometry
@@ -27,6 +26,7 @@ open OpticalConstructor.Domain.Studies
 open OpticalConstructor.Storage
 open OpticalConstructor.Storage.CanonicalJson
 open OpticalConstructor.Storage.Errors
+open OpticalConstructor.Tests.ClosedSetCases
 
 /// The numbers and int tags an entry file holds survive `CanonicalJson.options`, and the canonical text and
 /// content hash do not depend on key order, whitespace or culture (spec 0050 001 §B, step 28).
@@ -209,13 +209,11 @@ module CanonicalJsonTests =
         | Error (MalformedJsonErr _) -> ()
         | other -> Assert.Fail($"the hash of nan: expected MalformedJsonErr, got %A{other}")
 
-    /// Every case of a fieldless union, read off the type, so a case added later is covered too.
-    let private everyCaseOf<'Tag> () : 'Tag list =
-        [ for case in FSharpType.GetUnionCases typeof<'Tag> -> FSharpValue.MakeUnion(case, [||]) :?> 'Tag ]
-
-    let private assertWrittenAsTag<'Tag when 'Tag : equality> (tagOf : 'Tag -> int) : unit =
-        let cases = everyCaseOf<'Tag> ()
+    /// The tags run from 1 to the last of `cases` and the next one is refused, so a case `cases` skips fails here.
+    let private assertWrittenAsTag<'Tag when 'Tag : equality> (cases : 'Tag list) (tagOf : 'Tag -> int) : unit =
         Assert.NotEmpty(cases)
+        Assert.Equal<int list>([ 1 .. cases.Length ], cases |> List.map tagOf)
+        Assert.Throws<JsonException>(fun () -> ofJson<'Tag> $"{cases.Length + 1}" |> ignore) |> ignore
 
         for case in cases do
             let json = toJson case
@@ -226,22 +224,22 @@ module CanonicalJsonTests =
 
     [<Fact>]
     let ``every closed set with an int tag is written as its tag and read back`` () =
-        assertWrittenAsTag<LibraryEntryKind> (fun kind -> kind.value)
-        assertWrittenAsTag<TabulatedInterpolation> (fun interpolation -> interpolation.value)
-        assertWrittenAsTag<PublishedIndexLaw> (fun law -> law.value)
-        assertWrittenAsTag<PublishedGyrationLaw> (fun law -> law.value)
-        assertWrittenAsTag<KitStar> (fun star -> star.value)
-        assertWrittenAsTag<ExperimentRole> (fun role -> role.value)
-        assertWrittenAsTag<DataDelimiter> (fun delimiter -> delimiter.value)
-        assertWrittenAsTag<HeaderRowChoice> (fun header -> header.value)
-        assertWrittenAsTag<ByteOrderMark> (fun mark -> mark.value)
-        assertWrittenAsTag<ScanColumnUnit> (fun columnUnit -> columnUnit.value)
-        assertWrittenAsTag<ScanReading> (fun reading -> reading.value)
-        assertWrittenAsTag<ParameterScope> (fun scope -> scope.value)
-        assertWrittenAsTag<FitMode> (fun mode -> mode.value)
-        assertWrittenAsTag<FitRuns.FitStage> (fun stage -> stage.value)
-        assertWrittenAsTag<Studies.CalibrationUse> (fun calibrationUse -> calibrationUse.value)
-        assertWrittenAsTag<FitRuns.StudyEngineKind> (fun engine -> engine.value)
+        assertWrittenAsTag<LibraryEntryKind> everyLibraryEntryKind (fun kind -> kind.value)
+        assertWrittenAsTag<TabulatedInterpolation> everyTabulatedInterpolation (fun interpolation -> interpolation.value)
+        assertWrittenAsTag<PublishedIndexLaw> everyPublishedIndexLaw (fun law -> law.value)
+        assertWrittenAsTag<PublishedGyrationLaw> everyPublishedGyrationLaw (fun law -> law.value)
+        assertWrittenAsTag<KitStar> everyKitStar (fun star -> star.value)
+        assertWrittenAsTag<ExperimentRole> everyExperimentRole (fun role -> role.value)
+        assertWrittenAsTag<DataDelimiter> everyDataDelimiter (fun delimiter -> delimiter.value)
+        assertWrittenAsTag<HeaderRowChoice> everyHeaderRowChoice (fun header -> header.value)
+        assertWrittenAsTag<ByteOrderMark> everyByteOrderMark (fun mark -> mark.value)
+        assertWrittenAsTag<ScanColumnUnit> everyScanColumnUnit (fun columnUnit -> columnUnit.value)
+        assertWrittenAsTag<ScanReading> everyScanReading (fun reading -> reading.value)
+        assertWrittenAsTag<ParameterScope> everyParameterScope (fun scope -> scope.value)
+        assertWrittenAsTag<FitMode> everyFitMode (fun mode -> mode.value)
+        assertWrittenAsTag<FitRuns.FitStage> everyFitStage (fun stage -> stage.value)
+        assertWrittenAsTag<Studies.CalibrationUse> everyCalibrationUse (fun calibrationUse -> calibrationUse.value)
+        assertWrittenAsTag<FitRuns.StudyEngineKind> everyStudyEngineKind (fun engine -> engine.value)
 
         for star, tag in [ StarredKit, 1; UnstarredKit, 2 ] do
             let json = toJson star

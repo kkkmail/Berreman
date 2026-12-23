@@ -18,6 +18,7 @@
     <ItemGroup>
         <Compile Include="BuiltinCatalogue.fs" />
         <Compile Include="SceneTestFixture.fs" />
+        <Compile Include="ClosedSetCases.fs" />
         <Compile Include="ScaffoldTests.fs" />
         <Compile Include="UnitsTests.fs" />
         <Compile Include="GradientDiscretizeTests.fs" />

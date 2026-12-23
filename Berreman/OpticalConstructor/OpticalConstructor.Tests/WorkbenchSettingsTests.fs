@@ -1,6 +1,5 @@
 namespace OpticalConstructor.Tests
 
-open Microsoft.FSharp.Reflection
 open Xunit
 open Softellect.Sys.Primitives
 open OpticalConstructor.Domain.WorkbenchSettings
@@ -35,26 +34,53 @@ module WorkbenchSettingsTests =
         Assert.Equal<FolderName>(DataLocations.shippedCatalogueDefault, locations.shippedCatalogueFolder)
         Assert.Equal<FolderName>(materialSourcesFolder, locations.materialSourcesFolder)
 
+    /// Every location at `text`. The expression names every field, so a field added later fails the build here.
+    let private everyLocationAt (text : string) : DataLocations =
+        {
+            libraryConnection = ConnectionString text
+            backupsFolder = FolderName text
+            preferencesFolder = FolderName text
+            kitsFolder = FolderName text
+            exportsFolder = FolderName text
+            cataloguesFolder = FolderName text
+            shippedCatalogueFolder = FolderName text
+            materialSourcesFolder = FolderName text
+        }
+
+    /// `locations` with the one location of `kind` at `text`. No wildcard: FS0025 is an error here, so a kind added later
+    /// fails the build until it names its field.
+    let private withLocationAt (text : string) (kind : DataLocationKind) (locations : DataLocations) : DataLocations =
+        match kind with
+        | LibraryDatabaseLocation -> { locations with libraryConnection = ConnectionString text }
+        | LibraryBackupsLocation -> { locations with backupsFolder = FolderName text }
+        | PreferencesLocation -> { locations with preferencesFolder = FolderName text }
+        | KitsLocation -> { locations with kitsFolder = FolderName text }
+        | ExportsLocation -> { locations with exportsFolder = FolderName text }
+        | CataloguesLocation -> { locations with cataloguesFolder = FolderName text }
+        | ShippedCatalogueLocation -> { locations with shippedCatalogueFolder = FolderName text }
+        | MaterialSourcesLocation -> { locations with materialSourcesFolder = FolderName text }
+
     [<Fact>]
     let ``every location is a data location kind, in the order of its field`` () : unit =
-        let fieldKinds =
+        let kinds =
             [
-                "libraryConnection", LibraryDatabaseLocation
-                "backupsFolder", LibraryBackupsLocation
-                "preferencesFolder", PreferencesLocation
-                "kitsFolder", KitsLocation
-                "exportsFolder", ExportsLocation
-                "cataloguesFolder", CataloguesLocation
-                "shippedCatalogueFolder", ShippedCatalogueLocation
-                "materialSourcesFolder", MaterialSourcesLocation
+                LibraryDatabaseLocation
+                LibraryBackupsLocation
+                PreferencesLocation
+                KitsLocation
+                ExportsLocation
+                CataloguesLocation
+                ShippedCatalogueLocation
+                MaterialSourcesLocation
             ]
-        let fields =
-            FSharpType.GetRecordFields(typeof<DataLocations>)
-            |> Array.map (fun field -> field.Name)
-            |> Array.toList
+        let before = everyLocationAt "a"
 
-        Assert.Equal<string list>(List.map fst fieldKinds, fields)
-        Assert.Equal<DataLocationKind list>(List.map snd fieldKinds, DataLocationKind.all)
+        Assert.Equal<DataLocationKind list>(kinds, DataLocationKind.all)
+        Assert.Equal<DataLocations>(everyLocationAt "b", (before, kinds) ||> List.fold (fun locations kind -> withLocationAt "b" kind locations))
+
+        // F# compares records field by field in declaration order, so raising an earlier field gives the greater record.
+        let raised = kinds |> List.map (fun kind -> withLocationAt "b" kind before)
+        Assert.Equal<DataLocations list>(List.sortDescending raised, raised)
         Assert.Equal(8, DataLocationKind.all |> List.distinct |> List.length)
         Assert.Equal(MaterialSourcesLocation, List.last DataLocationKind.all)
 

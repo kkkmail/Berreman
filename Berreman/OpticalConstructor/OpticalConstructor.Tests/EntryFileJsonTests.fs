@@ -4,7 +4,6 @@ open System
 open System.Numerics
 open System.Text
 open System.Text.Json.Nodes
-open Microsoft.FSharp.Reflection
 open Xunit
 open Berreman.Constants
 open Berreman.Fields
@@ -557,11 +556,29 @@ module EntryFileJsonTests =
                 Assert.True(pulledFields.Remove "recordHash", "the file holds the record's hash"))
         assertSchemaInvalid "a pulled provenance without its record hash" (withoutRecordHash.parseEntry MaterialEntryKind)
 
-    let private unionCaseNames<'Union> (values : 'Union list) : Set<string> =
-        values |> List.map (fun value -> (fst (FSharpValue.GetUnionFields(box value, typeof<'Union>))).Name) |> Set.ofList
+    // Each case's number and the count of them. No wildcard: FS0025 is an error here, so a case added later fails the
+    // build until it is numbered; with its count raised, the round trip below fails until it holds a form of that case.
+    let private itemModelFormNumber (form : ItemModelForm) : int =
+        match form with
+        | SourcePresetItemModel -> 1
+        | IdealPolarizerItemModel -> 2
+        | StackSampleItemModel -> 3
+        | OpticalElementModel _ -> 4
+        | EmptySlotModel -> 5
+        | IntensityDetectorModel _ -> 6
+        | MuellerPolarimeterModel _ -> 7
+        | EllipsometerModel _ -> 8
 
-    let private everyUnionCaseName<'Union> () : Set<string> =
-        FSharpType.GetUnionCases typeof<'Union> |> Array.map _.Name |> Set.ofArray
+    let private itemModelFormCount : int = 8
+
+    let private opticalFormNumber (form : OpticalForm) : int =
+        match form with
+        | RealPolarizerModel _ -> 1
+        | RetarderPlateModel _ -> 2
+        | BlackBoxMuellerModel _ -> 3
+        | CompoundModel _ -> 4
+
+    let private opticalFormCount : int = 4
 
     let private noiseAxesOf (form : ItemModelForm) : ItemParameterAxis list option =
         match form with
@@ -641,8 +658,8 @@ module EntryFileJsonTests =
             @ ([ detectorNoiseAxes; zeroNoiseAxes ] |> List.collect (fun noise -> [ IntensityDetectorModel noise; MuellerPolarimeterModel noise; EllipsometerModel noise ]))
             @ [ SourcePresetItemModel; IdealPolarizerItemModel; StackSampleItemModel ]
 
-        Assert.Equal<Set<string>>(everyUnionCaseName<ItemModelForm> (), unionCaseNames forms)
-        Assert.Equal<Set<string>>(everyUnionCaseName<OpticalForm> (), unionCaseNames opticalForms)
+        Assert.Equal<Set<int>>(set [ 1 .. itemModelFormCount ], forms |> List.map itemModelFormNumber |> Set.ofList)
+        Assert.Equal<Set<int>>(set [ 1 .. opticalFormCount ], opticalForms |> List.map opticalFormNumber |> Set.ofList)
 
         let entryOf (index : int) (provenance : EntryProvenance) (form : ItemModelForm) : ItemModelEntry =
             {

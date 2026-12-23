@@ -352,9 +352,10 @@ is guaranteed to carry only elevated types. The ELEV analyzers enforce the rest.
 The rules above are checked by STL's **`Softellect.Analyzers`** (the ELEV rules),
 consumed as a package: `Elevation/Run-ElevationGate.ps1` loads the version the
 root `Directory.Build.targets` pins into `fsharp-analyzers` (installed at the
-`FSharp.Analyzers.SDK` version that package depends on) and runs it over the F#
-product projects of `Berreman.slnx`, the TestWindows heads and the App
-included. The test projects and the vendored MathNetNumerics are out of scope.
+`FSharp.Analyzers.SDK` version that package depends on) and runs it over every
+F# project of `Berreman.slnx` but the vendored MathNetNumerics. The test projects
+are in for ELEV026, which judges test code alone; every other rule exempts them
+(STL spec 0256 `.manual/002`).
 What the rules apply to is the root `.elevation-analyzers.json`; edit that file,
 never the analyzers. **Where any document, STL's included, disagrees with the
 analyzers, the analyzers win** (operator, spec 0048 `.manual/002` R6).
@@ -379,13 +380,18 @@ analyzers, the analyzers win** (operator, spec 0048 `.manual/002` R6).
 | ELEV018 | GuidNameMustBeGuid | a name that says Guid holds a Guid |
 | ELEV020 | ErrorCaseMustEndInErrOrExn | `*Error` cases end in `Err` / `Exn` |
 | ELEV021–024 | the wire guard | no plain bytes on a wire outside a carrier |
+| ELEV025 | ReflectionHasDeclaredReach | no reflection outside a function or member marked `[<ReflectionReach>]` |
+| ELEV026 | NoReflectionInTests | no reflection in a test, whatever its mark; an assembly's identity and `x.GetType().Name` are allowed |
+| ELEV027 | NoDatabaseTypeAboveSeam | no EF Core or ADO.NET type in a public F# signature |
 
 A `P` suffix (`ELEV003P`) is the same rule on a private signature; a `T` suffix is
 a third-party namesake, never enforced. A genuine seam is marked on its own
 declaration with `[<ElevationBoundary(nameof IoBoundary, "<reason>")>]` (or
-`InteropBoundary`, `StorageBoundary`, `ContractBoundary`), and a type that holds
-bulk numbers on purpose with `[<NumericCarrier("<reason>")>]`. Both are
-`Softellect.Sys` types, matched by name.
+`InteropBoundary`, `StorageBoundary`, `ContractBoundary`), a type that holds
+bulk numbers on purpose with `[<NumericCarrier("<reason>")>]`, and a function
+that needs reflection with `[<ReflectionReach(nameof ReachesNothing, "<reason>")>]`
+(or `ReachesCallerTypes`). All three are `Softellect.Sys` types, matched by name.
+No mark covers ELEV026 or ELEV027.
 
 The gates are `elevation` (changes since ASG's immutable arc-start commit, plus
 uncommitted changes and dependents) and `elevation-full` (every project).

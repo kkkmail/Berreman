@@ -1,11 +1,12 @@
 # Elevation
 
-The elevation analyzers (the ELEV rules) over the F# product projects of
+The elevation analyzers (the ELEV rules) over the F# projects of
 `Berreman/Berreman.slnx`, run by `Elevation/Run-ElevationGate.ps1`. The rules
 are STL's `Softellect.Analyzers` package, at the version the root
 `Directory.Build.targets` pins; what they apply to is the root
-`.elevation-analyzers.json`. The vendored MathNetNumerics and the three test
-projects are out of scope.
+`.elevation-analyzers.json`. The vendored MathNetNumerics is out of scope. The
+test projects are in for ELEV026 (no reflection in tests), which judges test
+code alone; every other rule exempts them.
 
 - `elevation` analyzes the projects a step touches, plus their dependents.
 - `elevation-full` analyzes every in-scope project and judges every entry of

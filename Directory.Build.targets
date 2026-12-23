@@ -60,7 +60,7 @@
     <PackageVersion Include="OpenTK" Version="4.9.4" />
     <PackageVersion Include="Plotly.NET" Version="5.1.0" />
     <PackageVersion Include="ScottPlot.Avalonia" Version="5.1.59" />
-    <PackageVersion Include="Softellect.Analyzers" Version="10.1.402.136" />
+    <PackageVersion Include="Softellect.Analyzers" Version="10.1.405.171" />
     <PackageVersion Include="Softellect.DistributedProcessing.SolverRunner" Version="10.1.301.54" />
     <PackageVersion Include="Softellect.Sys" Version="10.1.405.171" />
     <PackageVersion Include="System.Management" Version="10.0.16" />

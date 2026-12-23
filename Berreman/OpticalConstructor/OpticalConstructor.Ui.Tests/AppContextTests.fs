@@ -2,7 +2,6 @@ namespace OpticalConstructor.Ui.Tests
 
 open System.IO
 open System.Collections.Generic
-open System.Reflection
 open System.Threading.Tasks
 open Microsoft.Data.Sqlite
 open Softellect.Sys.Primitives
@@ -43,25 +42,87 @@ open OpticalConstructor.Ui.Tests.UiDriver
 [<CollectionDefinition("Library picker isolation", DisableParallelization = true)>]
 type LibraryPickerTestCollection() = class end
 
-// Spec 0050 S3.3: Avalonia's NotClientImplementable storage contracts need runtime test doubles.
-type LibraryPickerStorageTestProxy() =
-    inherit DispatchProxy()
+/// The storage items a picker test hands the app; they refuse every operation no picker needs (spec 0050 S3.3).
+module PickerTestStorage =
 
-    let mutable invokeOpt : (MethodInfo -> obj array -> obj) option = None
+    let refuse (operation : string) : 'Answer =
+        invalidOp $"The picker test does not expect the storage operation {operation}."
 
-    member private _.initialize (invoke : MethodInfo -> obj array -> obj) : unit =
-        invokeOpt <- Some invoke
+    let folder (location : System.Uri) : IStorageFolder =
+        {
+            new IStorageFolder with
+                member this.GetItemsAsync () = refuse (nameof this.GetItemsAsync)
+                member this.GetFolderAsync _ = refuse (nameof this.GetFolderAsync)
+                member this.GetFileAsync _ = refuse (nameof this.GetFileAsync)
+                member this.CreateFileAsync _ = refuse (nameof this.CreateFileAsync)
+                member this.CreateFolderAsync _ = refuse (nameof this.CreateFolderAsync)
+            interface IStorageItem with
+                member _.Name = Path.GetFileName location.LocalPath
+                member _.Path = location
+                member this.CanBookmark = refuse (nameof this.CanBookmark)
+                member this.GetBasicPropertiesAsync () = refuse (nameof this.GetBasicPropertiesAsync)
+                member this.SaveBookmarkAsync () = refuse (nameof this.SaveBookmarkAsync)
+                member this.GetParentAsync () = refuse (nameof this.GetParentAsync)
+                member this.DeleteAsync () = refuse (nameof this.DeleteAsync)
+                member this.MoveAsync _ = refuse (nameof this.MoveAsync)
+            interface System.IDisposable with
+                member _.Dispose () = ()
+        }
 
-    override _.Invoke(methodInfo : MethodInfo, arguments : obj array) : obj =
-        match invokeOpt with
-        | Some invoke -> invoke methodInfo arguments
-        | None -> invalidOp "The library picker storage proxy was not configured."
+    let file (location : System.Uri) : IStorageFile =
+        {
+            new IStorageFile with
+                member this.OpenReadAsync () = refuse (nameof this.OpenReadAsync)
+                member this.OpenWriteAsync () = refuse (nameof this.OpenWriteAsync)
+            interface IStorageItem with
+                member this.Name = refuse (nameof this.Name)
+                member _.Path = location
+                member this.CanBookmark = refuse (nameof this.CanBookmark)
+                member this.GetBasicPropertiesAsync () = refuse (nameof this.GetBasicPropertiesAsync)
+                member this.SaveBookmarkAsync () = refuse (nameof this.SaveBookmarkAsync)
+                member this.GetParentAsync () = refuse (nameof this.GetParentAsync)
+                member this.DeleteAsync () = refuse (nameof this.DeleteAsync)
+                member this.MoveAsync _ = refuse (nameof this.MoveAsync)
+            interface System.IDisposable with
+                member _.Dispose () = ()
+        }
 
-    static member create<'StorageContract> (invoke : MethodInfo -> obj array -> obj) : 'StorageContract =
-        let storage = DispatchProxy.Create<'StorageContract, LibraryPickerStorageTestProxy>()
-        let proxy = box storage :?> LibraryPickerStorageTestProxy
-        proxy.initialize invoke
-        storage
+/// A storage provider that answers only the operations its test gives it, refuses any other, and records every call in
+/// order (spec 0050 S3.3).
+type PickerTestStorageProvider
+    (?canOpen : bool,
+     ?canSave : bool,
+     ?canPickFolder : bool,
+     ?resolveFolder : System.Uri -> Task<IStorageFolder>,
+     ?openFiles : FilePickerOpenOptions -> Task<IReadOnlyList<IStorageFile>>,
+     ?saveFile : FilePickerSaveOptions -> Task<IStorageFile>,
+     ?openFolders : FolderPickerOpenOptions -> Task<IReadOnlyList<IStorageFolder>>) =
+    let requestedCalls = ResizeArray<string>()
+
+    let answerOf (operation : string) (answerOpt : 'Answer option) : 'Answer =
+        requestedCalls.Add operation
+        answerOpt |> Option.defaultWith (fun () -> PickerTestStorage.refuse operation)
+
+    let providerInstance =
+        {
+            new IStorageProvider with
+                member this.CanOpen = answerOf (nameof this.CanOpen) canOpen
+                member this.CanSave = answerOf (nameof this.CanSave) canSave
+                member this.CanPickFolder = answerOf (nameof this.CanPickFolder) canPickFolder
+                member this.TryGetFolderFromPathAsync path = answerOf (nameof this.TryGetFolderFromPathAsync) resolveFolder path
+                member this.OpenFilePickerAsync options = answerOf (nameof this.OpenFilePickerAsync) openFiles options
+                member this.SaveFilePickerAsync options = answerOf (nameof this.SaveFilePickerAsync) saveFile options
+                member this.OpenFolderPickerAsync options = answerOf (nameof this.OpenFolderPickerAsync) openFolders options
+                member this.OpenFilePickerWithResultAsync _ = answerOf (nameof this.OpenFilePickerWithResultAsync) None
+                member this.SaveFilePickerWithResultAsync _ = answerOf (nameof this.SaveFilePickerWithResultAsync) None
+                member this.OpenFileBookmarkAsync _ = answerOf (nameof this.OpenFileBookmarkAsync) None
+                member this.OpenFolderBookmarkAsync _ = answerOf (nameof this.OpenFolderBookmarkAsync) None
+                member this.TryGetFileFromPathAsync _ = answerOf (nameof this.TryGetFileFromPathAsync) None
+                member this.TryGetWellKnownFolderAsync _ = answerOf (nameof this.TryGetWellKnownFolderAsync) None
+        }
+
+    member _.storageProvider : IStorageProvider = providerInstance
+    member _.calls : string list = List.ofSeq requestedCalls
 
 /// Pins shared database stores, startup errors and catalogue import across app scopes
 /// and real windows (spec 0038 Part C; spec 0050 S2.4).
@@ -70,18 +131,8 @@ module AppContextTests =
 
     let private owner = FolderName "AppContextTests"
 
-    let private unexpectedPickerStorageCall (methodInfo : MethodInfo) : 'Item =
-        invalidOp $"The library folder picker requested an unrelated storage operation: {methodInfo.Name}."
-
     type private LibraryPickerTestFolder =
-        static member ofUri (location : System.Uri) : IStorageFolder =
-            LibraryPickerStorageTestProxy.create<IStorageFolder> (fun methodInfo _ ->
-                match methodInfo.Name with
-                | "get_Name" -> box (Path.GetFileName location.AbsolutePath)
-                | "get_Path" -> box location
-                | "get_CanBookmark" -> box false
-                | "Dispose" -> null
-                | _ -> unexpectedPickerStorageCall methodInfo)
+        static member ofUri (location : System.Uri) : IStorageFolder = PickerTestStorage.folder location
 
         static member create (folder : FolderName) : IStorageFolder =
             LibraryPickerTestFolder.ofUri (System.Uri(folder.value))
@@ -93,31 +144,26 @@ module AppContextTests =
          ?openPicker : unit -> Task<IReadOnlyList<IStorageFolder>>) =
         let resolvedPaths = ResizeArray<System.Uri>()
         let pickerOptions = ResizeArray<FolderPickerOpenOptions>()
-        let requestedCalls = ResizeArray<string>()
-        let providerInstance =
-            LibraryPickerStorageTestProxy.create<IStorageProvider> (fun methodInfo arguments ->
-                requestedCalls.Add methodInfo.Name
-                match methodInfo.Name with
-                | "get_CanOpen" | "get_CanSave" -> box false
-                | "get_CanPickFolder" -> box true
-                | "TryGetFolderFromPathAsync" ->
-                    let path = unbox<System.Uri> arguments.[0]
+        let provider =
+            PickerTestStorageProvider(
+                canOpen = false,
+                canSave = false,
+                canPickFolder = true,
+                resolveFolder = (fun path ->
                     resolvedPaths.Add path
                     match resolveFolder with
-                    | Some resolve -> box (resolve ())
-                    | None -> box (Task.FromResult<IStorageFolder> suggested)
-                | "OpenFolderPickerAsync" ->
-                    let options = unbox<FolderPickerOpenOptions> arguments.[0]
+                    | Some resolve -> resolve ()
+                    | None -> Task.FromResult<IStorageFolder> suggested),
+                openFolders = (fun options ->
                     pickerOptions.Add options
                     match openPicker with
-                    | Some pick -> box (pick ())
-                    | None -> box (Task.FromResult<IReadOnlyList<IStorageFolder>>(List.toArray selected))
-                | _ -> unexpectedPickerStorageCall methodInfo)
+                    | Some pick -> pick ()
+                    | None -> Task.FromResult<IReadOnlyList<IStorageFolder>>(List.toArray selected)))
 
-        member _.storageProvider : IStorageProvider = providerInstance
+        member _.storageProvider : IStorageProvider = provider.storageProvider
         member _.paths : System.Uri list = List.ofSeq resolvedPaths
         member _.options : FolderPickerOpenOptions list = List.ofSeq pickerOptions
-        member _.calls : string list = List.ofSeq requestedCalls
+        member _.calls : string list = provider.calls
 
     type private LibraryPickerTestWindow(createProvider : TopLevel -> IStorageProvider) =
         inherit Window()

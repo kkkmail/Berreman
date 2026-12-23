@@ -68,8 +68,8 @@ module WireUiFinalCompositionTests =
         | KitWindowKey _ -> Error (WindowFactoryFailedErr (key, "a kit window opens over its opened kit"))
 
     /// Show a window, pump one frame, assert it rendered, then close and pump the close (the `Closed`
-    /// hooks) — the "renders one frame without throwing" probe. Flexible over the concrete window type.
-    let private showAssertClose (window : #Window) : unit =
+    /// hooks) — the "renders one frame without throwing" probe.
+    let private showAssertClose (window : Window) : unit =
         window.Show()
         Dispatcher.UIThread.RunJobs()
         Assert.True(window.IsVisible, $"%s{window.GetType().Name} must render one frame headless without throwing")
