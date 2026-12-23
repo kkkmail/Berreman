@@ -28,6 +28,9 @@
     the root Directory.Build.props or .targets) analyzes every in-scope project rather than report a green the
     run did not earn.
 
+    A project that did not type check under the analyzer fails the run as not analyzed: the CLI only warns of it in its
+    log, and the rules saw nothing in that code (STL spec 0256 .manual/011).
+
     KNOWN FINDINGS. Elevation/elevation-known-findings.json (STL's format) records the findings the tree had when
     the gates were set up, each with the ledger it waits on (spec 0048 .manual/002). A recorded finding counts in
     the ELEV-KNOWN summary and does not fail the run; any other finding does. An entry found fewer times than
@@ -450,6 +453,7 @@ while ($queue.Count -gt 0 -or $running.Count -gt 0) {
             Rel        = $entry.Job.Rel
             Exit       = $exitCode
             Parsed     = ($null -ne $results)
+            TypeChecked = -not (Select-String -LiteralPath (Join-Path $OutDir "$($entry.Job.Key).log") -SimpleMatch 'did not type check' -Quiet)
             Mine       = $mine
             Suppressed = $(if ($null -ne $results) { @($results).Count - $mine.Count } else { 0 })
             Seconds    = [int] $entry.Clock.Elapsed.TotalSeconds
@@ -497,6 +501,10 @@ foreach ($o in ($outcomes | Sort-Object Rel)) {
     }
     $suppressedTotal += $o.Suppressed
     $enforced += @($o.Mine | ForEach-Object { Get-FindingLine $_ })
+    if (-not $o.TypeChecked) {
+        Write-GateFailure "$($o.Rel) was not analyzed - it did not type check under the analyzer, so its findings are unknown; see its log in $OutDir"
+        $toolFailures++
+    }
 }
 
 # A source-linked file is analyzed once per project compiling it; report each finding once.
