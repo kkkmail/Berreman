@@ -186,7 +186,7 @@ module CanonicalJsonTests =
     let private frozenCategory : MaterialCategory =
         {
             id = Guid.Parse "b7e2c4a9-5d13-4f68-9a0e-3c1f7d2b8e64" |> CategoryId
-            name = CategoryName "Glass — CO₂ µm"
+            name = EntryName "Glass — CO₂ µm"
             visibility = SelectableOnCreate
             origin = UserCategory
         }

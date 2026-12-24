@@ -36,7 +36,6 @@ module PlannerInformation =
 
         /// MathNet's values padded with zeros to one per coordinate and the rows of its VT; with no row (or no
         /// coordinate) the zeros and the identity's rows (spec 0050 S14.2).
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.InteropBoundary, "the MathNet SVD of a residual Jacobian, its right singular vectors read whole")>]
         static member ofRows (jacobian : ResidualJacobian) (coordinates : ParameterName list) : SingularSpectrum =
             let (ResidualJacobian rows) = jacobian
             let coordinateCount = List.length coordinates

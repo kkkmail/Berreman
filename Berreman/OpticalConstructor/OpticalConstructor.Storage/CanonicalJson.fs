@@ -229,7 +229,6 @@ module CanonicalJson =
 
     /// Validates a versioned file before comparing its top-level schemaVersion and binding its value.
     /// Parse and binding failures are MalformedJsonErr; unsupported versions never bind (spec 0050 S4.1).
-    [<ElevationBoundary(nameof StorageBoundary, "a versioned file's text, parsed, validated and bound at the storage seam (spec 0050 S4.1)")>]
     let parseVersionedText<'Value>
         (validate : JsonElement -> Result<unit, StorageError>)
         (extension : FileExtension)

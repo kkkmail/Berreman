@@ -116,8 +116,8 @@ module SourceAndDetectorMoveTests =
         Assert.Equal<float list>(gaps scene, gaps movedX)
         let after = movedX.snappedCentres
         for i in 0 .. List.length scene.elements - 1 do
-            Assert.True(abs ((after.[SceneElementIndex i]).x - (before.[SceneElementIndex i]).x - 0.4) < 1.0e-9 && abs ((after.[SceneElementIndex i]).y - (before.[SceneElementIndex i]).y) < 1.0e-9,
-                        $"element %d{i} moved by (%g{(after.[SceneElementIndex i]).x - (before.[SceneElementIndex i]).x}, %g{(after.[SceneElementIndex i]).y - (before.[SceneElementIndex i]).y})")
+            Assert.True(abs ((after.[SceneElementIndex i]).x.value - (before.[SceneElementIndex i]).x.value - 0.4) < 1.0e-9 && abs ((after.[SceneElementIndex i]).y.value - (before.[SceneElementIndex i]).y.value) < 1.0e-9,
+                        $"element %d{i} moved by (%g{(after.[SceneElementIndex i]).x.value - (before.[SceneElementIndex i]).x.value}, %g{(after.[SceneElementIndex i]).y.value - (before.[SceneElementIndex i]).y.value})")
         // The open-ray end and a Reset follow the source too; resetting the source carries the ray back.
         Assert.True(close (movedX.openRayEndX) 1.4)
         let back = updateTableAndElementRotation ResetSelectedPosition movedX
@@ -130,16 +130,16 @@ module SourceAndDetectorMoveTests =
     let ``the beam follows the light source: raised, every element and ray segment rides at its height`` () =
         let m = sourceSelected () |> updateTableAndElementRotation (ToggleMoveLock TableZ) |> updateTableAndElementRotation (MoveSelectedTo (TableZ, BarMeters 0.12)) |> updateTableAndElementRotation (AddElement Sample)
         let centres = m.snappedCentres
-        Assert.True(close (centres.[SceneElementIndex 0]).z 0.12)
-        Assert.True(close (centres.[SceneElementIndex 1]).z 0.12, $"the detector rides the raised beam (z = %g{(centres.[SceneElementIndex 1]).z})")
-        Assert.True(close (centres.[SceneElementIndex 2]).z 0.12, $"the sample rides the raised beam (z = %g{(centres.[SceneElementIndex 2]).z})")
-        Assert.All(snd (m.mainSnap), fun s -> Assert.True(abs (s.start.z - 0.12) < 1.0e-9 && abs (s.finish.z - 0.12) < 1.0e-9))
+        Assert.True(close (centres.[SceneElementIndex 0]).z.value 0.12)
+        Assert.True(close (centres.[SceneElementIndex 1]).z.value 0.12, $"the detector rides the raised beam (z = %g{(centres.[SceneElementIndex 1]).z.value})")
+        Assert.True(close (centres.[SceneElementIndex 2]).z.value 0.12, $"the sample rides the raised beam (z = %g{(centres.[SceneElementIndex 2]).z.value})")
+        Assert.All(snd (m.mainSnap), fun s -> Assert.True(abs (s.start.z.value - 0.12) < 1.0e-9 && abs (s.finish.z.value - 0.12) < 1.0e-9))
 
     [<Fact>]
     let ``an unlocked light source rotates and swings the beam; the table has no R1 / R2 lock`` () =
         let m = sourceSelected () |> updateTableAndElementRotation ToggleR2Lock |> updateTableAndElementRotation (RotateR2By (BarDegrees 15.0))
         Assert.True(close (elem 0 m).placement.r2.degrees 15.0)
-        Assert.True(abs ((m.snappedCentres).[SceneElementIndex 1]).y > 1.0e-3, "the detector follows the steered beam off the x axis")
+        Assert.True(abs ((m.snappedCentres).[SceneElementIndex 1]).y.value > 1.0e-3, "the detector follows the steered beam off the x axis")
         Assert.False((elem 0 (updateTableAndElementRotation ToggleR1Lock m)).placement.r1Locked = RotationLocked)
         let t = { SceneTestFixture.mainScene () with selection = TableSelected }
         Assert.Equal<TableAndElementRotationModel>(t, updateTableAndElementRotation ToggleR1Lock t)
@@ -165,7 +165,7 @@ module SourceAndDetectorMoveTests =
         Assert.Equal(RayPositionControls.AtLeast (BarMeters -1.0), alongBeamRange m (SceneElementIndex 1))
         let far = updateTableAndElementRotation (SlideSelectedTo (BarMeters 7.5)) m
         Assert.True(close ((elem 1 far).elementX) 7.5)
-        Assert.True(abs (((far.snappedCentres).[SceneElementIndex 1]).x - 7.5) < 1.0e-9, "laid out 7.5 m along the straight beam")
+        Assert.True(abs (((far.snappedCentres).[SceneElementIndex 1]).x.value - 7.5) < 1.0e-9, "laid out 7.5 m along the straight beam")
         Assert.True(close ((elem 1 (m |> updateTableAndElementRotation (SlideSelectedBy (BarMeters 5.0)) |> updateTableAndElementRotation (SlideSelectedBy (BarMeters 5.0)))).elementX) 11.0)
         Assert.True(close ((elem 1 (updateTableAndElementRotation (SlideSelectedTo (BarMeters -4.0)) m)).elementX) -1.0, "never before the source")
         Assert.True(close ((elem 1 (updateTableAndElementRotation ResetSelectedPosition far)).elementX) 1.0)
@@ -294,8 +294,8 @@ module SourceAndDetectorMoveTests =
             Assert.Contains(ConstructorUiId.rotationLockR1Button.value, elementIds)
             Assert.Contains(ConstructorUiId.rotationLockR2Button.value, elementIds)
             // A click on the empty plate selects the table: the R1 / R2 locks hide, R3's stays.
-            dispatch (PointerDown { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + 60.0 })
-            dispatch (PointerUp { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + 60.0 })
+            dispatch (PointerDown { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + CanvasLength 60.0 })
+            dispatch (PointerUp { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + CanvasLength 60.0 })
             Assert.Equal(TableSelected, (getModel ()).selection)
             let tableIds = visibleIds window
             Assert.DoesNotContain(ConstructorUiId.rotationLockR1Button.value, tableIds)

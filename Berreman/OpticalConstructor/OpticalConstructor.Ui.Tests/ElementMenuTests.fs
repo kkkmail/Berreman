@@ -65,7 +65,7 @@ module ElementMenuTests =
         match opened.elementMenu with
         | Some menu -> Assert.Equal((elem 1 m).id, menu.target)
         | None -> Assert.Fail("the right click must open the element menu")
-        let offElements = opened |> updateTableAndElementRotation (OpenElementMenuAt { sx = 5.0; sy = 5.0 })
+        let offElements = opened |> updateTableAndElementRotation (OpenElementMenuAt { sx = CanvasLength 5.0; sy = CanvasLength 5.0 })
         Assert.Equal(None, offElements.elementMenu)
         let p = canvasPointOf 0 opened
         let leftClicked = opened |> updateTableAndElementRotation (PointerDown p) |> updateTableAndElementRotation (PointerUp p)
@@ -91,8 +91,8 @@ module ElementMenuTests =
         let m = plateWithReflectedDetector ()
         Assert.Equal(BeamLayout.OnReflectedBeamOf (elem 2 m).id, (elem 3 m).beam)
         let centres = m.snappedCentres
-        Assert.True(abs centres.[SceneElementIndex 3].y > 1.0e-3, $"the reflected detector leaves the straight beam (y = {centres.[SceneElementIndex 3].y})")
-        Assert.True(abs centres.[SceneElementIndex 1].y < 2.0e-2, "the main detector stays on the (barely shifted) transmitted beam")
+        Assert.True(abs centres.[SceneElementIndex 3].y.value > 1.0e-3, $"the reflected detector leaves the straight beam (y = {centres.[SceneElementIndex 3].y.value})")
+        Assert.True(abs centres.[SceneElementIndex 1].y.value < 2.0e-2, "the main detector stays on the (barely shifted) transmitted beam")
         // It lands a gap ALONG the reflected ray, so it never collapses onto its host.
         Assert.True((elem 3 m).elementX > (elem 2 m).elementX)
 
@@ -157,9 +157,9 @@ module ElementMenuTests =
         // receives no light, and the beam is drawn no further than the new detector's face.
         Assert.Equal(BeamLayout.Lit, (List.item 3 laid.elements).light)
         Assert.Equal(BeamLayout.Unlit, (List.item 1 laid.elements).light)
-        let newFace = (m.snappedCentres).[SceneElementIndex 3].x - (elem 3 m).zoom.value * float (elem 3 m).placement.box.b / 2.0
+        let newFace = (m.snappedCentres).[SceneElementIndex 3].x.value - (elem 3 m).zoom.value * float (elem 3 m).placement.box.b / 2.0
         for s in laid.segments do
-            Assert.True(max s.start.x s.finish.x <= newFace + tol, $"a ray reaches x = {max s.start.x s.finish.x}, past the new detector")
+            Assert.True(max s.start.x.value s.finish.x.value <= newFace + tol, $"a ray reaches x = {max s.start.x.value s.finish.x.value}, past the new detector")
 
     // ------------------------------ the rotation pivot (spec 0046) ------------------------------
 
@@ -171,8 +171,8 @@ module ElementMenuTests =
         Assert.Equal(BeamLayout.PivotAtIncidentFace, faced.rotationPivot)
         // The sample's incident ray (the free-space run arriving at it) ends exactly at its beam point —
         // the middle of its incident face — and the sample's drawn centre moves behind it.
-        let beamPoint = Vector3.create ((elem 2 m).elementX) 0.0 0.0
-        let arriving = (faced.sceneLayout).segments |> List.filter (fun s -> abs (s.finish.x - beamPoint.x) < tol && abs s.finish.y < tol)
+        let beamPoint = Vector3.create (VectorScalar (elem 2 m).elementX) VectorScalar.zero VectorScalar.zero
+        let arriving = (faced.sceneLayout).segments |> List.filter (fun s -> abs (s.finish.x.value - beamPoint.x.value) < tol && abs s.finish.y.value < tol)
         Assert.NotEmpty(arriving)
         Assert.True((faced.snappedCentres).[SceneElementIndex 2].x > beamPoint.x, "about its incident face, the sample's centre sits behind the beam point")
         Assert.Equal(BeamLayout.PivotAtCentre, (faced |> updateTableAndElementRotation (SetRotationPivot BeamLayout.PivotAtCentre)).rotationPivot)
@@ -329,7 +329,7 @@ module ElementMenuTests =
                 match tryFind window ConstructorUiId.tableElementCanvas.value with
                 | Some canvas ->
                     let p = canvasPointOf 2 model0
-                    match canvas.TranslatePoint(Point(p.sx, p.sy), window) |> Option.ofNullable with
+                    match canvas.TranslatePoint(Point(p.sx.value, p.sy.value), window) |> Option.ofNullable with
                     | Some at -> click window MouseButton.Right at
                     | None -> Assert.Fail("the canvas has no on-screen position")
                 | None -> Assert.Fail("the table canvas was not found")

@@ -60,7 +60,7 @@ module LibraryDatabaseStore =
 
     type StoredEntryVersion with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): the row's columns and payload are written from its entry file and state")>]
+        [<ElevationBoundary(nameof StorageBoundary, "an EF Core row holds raw columns: an entry version's are written here from its file and state (spec 0050 001 §C)")>]
         member this.versionRow : Result<LibraryEntryVersionRow, StorageError> =
             this.envelope.fileText
             |> Result.map (fun text ->
@@ -85,7 +85,15 @@ module LibraryDatabaseStore =
 
     type LibraryEntryEnvelope with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (spec 0050 001 §C): an entry version's own discrete facet keys become relational rows")>]
+        [<ElevationBoundary(nameof StorageBoundary, "an EF Core row holds raw columns: a discrete facet's are written here (spec 0050 001 §C)")>]
+        member private this.facetRow (key : AttributeKey) (value : DiscreteKey) : LibraryEntryFacetRow =
+            LibraryEntryFacetRow(
+                EntryId = this.content.id.value,
+                Version = this.content.version.value,
+                FacetKey = key.value,
+                FacetValue = value.value)
+
+        /// The entry version's own discrete facet keys as relational rows (spec 0050 001 §C).
         member this.facetRows : Result<LibraryEntryFacetRow list, StorageError> =
             let content = this.content
 
@@ -117,29 +125,23 @@ module LibraryDatabaseStore =
 
             pairs
             |> Result.mapError (fun error -> LibraryRowInvalidErr error.describe)
-            |> Result.map (List.map (fun (key, value) ->
-                LibraryEntryFacetRow(
-                    EntryId = content.id.value,
-                    Version = content.version.value,
-                    FacetKey = key.value,
-                    FacetValue = value.value)))
+            |> Result.map (List.map (fun (key, value) -> this.facetRow key value))
+
+        [<ElevationBoundary(nameof StorageBoundary, "an EF Core row holds raw columns: a pull's are written here (spec 0050 001 §C, §D)")>]
+        member private this.pulledSourceRow (info : SourcePullInfo) : LibraryPulledSourceRow =
+            LibraryPulledSourceRow(
+                EntryId = this.content.id.value,
+                Version = this.content.version.value,
+                Source = info.source.value,
+                RecordPath = info.record.value,
+                SourceVersion = info.sourceVersion.value,
+                Licence = info.licence.value,
+                Citation = info.citation.value)
 
         /// A pulled version's one pulled-source row; a fork and every other provenance have none (spec 0050 S13.1).
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (spec 0050 001 §C, §D): a pulled version's provenance becomes its pulled-source row")>]
         member this.pulledSourceRows : LibraryPulledSourceRow list =
-            let content = this.content
-            match content.provenance with
-            | SourcePullProvenance info ->
-                [
-                    LibraryPulledSourceRow(
-                        EntryId = content.id.value,
-                        Version = content.version.value,
-                        Source = info.source.value,
-                        RecordPath = info.record.value,
-                        SourceVersion = info.sourceVersion.value,
-                        Licence = info.licence.value,
-                        Citation = info.citation.value)
-                ]
+            match this.content.provenance with
+            | SourcePullProvenance info -> [ this.pulledSourceRow info ]
             | BuiltInProvenance _
             | UserProvenance
             | KitImportProvenance _
@@ -147,7 +149,15 @@ module LibraryDatabaseStore =
             | FitProvenance _
             | FileImportProvenance _ -> []
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (spec 0050 001 §C): a sample version's referenced material versions become relational keys")>]
+        [<ElevationBoundary(nameof StorageBoundary, "an EF Core row holds raw columns: a sample version's reference to a material version is written here (spec 0050 001 §C)")>]
+        member private this.sampleMaterialRow (materialVersion : MaterialVersionId) : LibrarySampleMaterialRow =
+            LibrarySampleMaterialRow(
+                SampleId = this.content.id.value,
+                SampleVersion = this.content.version.value,
+                MaterialId = materialVersion.materialId.value,
+                MaterialVersion = materialVersion.version.value)
+
+        /// A sample version's referenced material versions as relational rows; no other kind has any (spec 0050 001 §C).
         member this.sampleMaterialRows : Result<LibrarySampleMaterialRow list, StorageError> =
             let content = this.content
             match content.schema.kind with
@@ -157,12 +167,7 @@ module LibraryDatabaseStore =
                 |> Result.map (fun sample ->
                     sample.structure.referencedMaterialVersions
                     |> Set.toList
-                    |> List.map (fun materialVersion ->
-                        LibrarySampleMaterialRow(
-                            SampleId = content.id.value,
-                            SampleVersion = content.version.value,
-                            MaterialId = materialVersion.materialId.value,
-                            MaterialVersion = materialVersion.version.value)))
+                    |> List.map this.sampleMaterialRow)
             | MaterialEntryKind
             | SourceEntryKind
             | PolarizerEntryKind
@@ -172,7 +177,6 @@ module LibraryDatabaseStore =
 
     type LibraryEntryVersionRow with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): row tags, the entry file and every projected column are validated on read")>]
         member this.toStoredVersion : Result<StoredEntryVersion, StorageError> =
             match LibraryEntryKind.tryOfWire this.Kind, EntryLifecycle.tryOfDb this.Lifecycle, PinState.tryOfDb this.PinState with
             | None, _, _ ->
@@ -217,6 +221,21 @@ module LibraryDatabaseStore =
                             Error (LibraryRowInvalidErr $"entry {this.EntryId} v{this.Version}: column {column} differs from its entry file")
                         | None -> Ok stored))
 
+    type ConnectionString with
+
+        /// A new driver builder over the connection string; the driver throws on malformed text (spec 0050 001 §C).
+        member internal this.newSqliteBuilder () : SqliteConnectionStringBuilder = SqliteConnectionStringBuilder(this.value)
+
+    type FileName with
+
+        /// The file's full path as the SQLite driver takes it.
+        member private this.fullPathText : string = Path.GetFullPath this.value
+
+    type LibrarySchemaVersion with
+
+        /// The one stamp row of a database of this schema version (spec 0050 001 §C).
+        member private this.stampRow : LibrarySchemaStampRow = LibrarySchemaStampRow(Id = 1, SchemaVersion = this.value)
+
     /// Whether openOrCreate created and stamped the schema or found it stamped.
     type LibraryDatabaseOrigin =
         | CreatedLibraryDatabase
@@ -230,7 +249,6 @@ module LibraryDatabaseStore =
         /// Reports whether this handle created or opened the stamped schema (001 §C; spec 0050 S2.4).
         member _.origin : LibraryDatabaseOrigin = origin
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught here and mapped to a typed error")>]
         member internal _.run<'Outcome> (work : LibraryDbContext -> 'Outcome) : Result<'Outcome, StorageError> =
             try
                 lock syncRoot (fun () ->
@@ -244,7 +262,6 @@ module LibraryDatabaseStore =
             with error ->
                 Error (LibraryDatabaseExn error)
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): schema reads are shared by open and restore, whose boundaries catch every exception")>]
         static member private verifyStamp (context : LibraryDbContext) : Result<unit, StorageError> =
             use command = context.Database.GetDbConnection().CreateCommand()
             command.CommandText <- "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'SchemaStamp';"
@@ -267,11 +284,10 @@ module LibraryDatabaseStore =
                     })
 
         /// Writes a stamped, compacted copy to a new file without creating its directory (001 §C; spec 0050 S2.4).
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught here and mapped to a typed error")>]
         member _.vacuumInto (target : FileName) : Result<unit, StorageError> =
             try
                 lock syncRoot (fun () ->
-                    let targetPath = Path.GetFullPath(target.value)
+                    let targetPath = target.fullPathText
                     // Spec 0050 S2.4: SQLite accepts empty existing targets, but a backup must preserve them.
                     if File.Exists(targetPath) then
                         Error (LibraryDatabaseExn (IOException($"The backup target already exists: {targetPath}")))
@@ -285,12 +301,11 @@ module LibraryDatabaseStore =
                 Error (LibraryDatabaseExn error)
 
         /// Validates the backup, saves the live library, then restores into this handle (001 §C; spec 0050 S2.4).
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught here and mapped to a typed error")>]
         member this.restoreFrom (backup : FileName) (beforeRestore : FileName) : Result<unit, StorageError> =
             try
                 lock syncRoot (fun () ->
                     let builder = SqliteConnectionStringBuilder()
-                    builder.DataSource <- Path.GetFullPath(backup.value)
+                    builder.DataSource <- backup.fullPathText
                     builder.Mode <- SqliteOpenMode.ReadOnly
                     builder.Pooling <- false
                     use backupConnection = new SqliteConnection(builder.ConnectionString)
@@ -304,10 +319,9 @@ module LibraryDatabaseStore =
             with error ->
                 Error (LibraryDatabaseExn error)
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught here and mapped to a typed error")>]
         static member openOrCreate (connectionString : ConnectionString) : Result<LibraryDatabase, StorageError> =
             try
-                let builder = SqliteConnectionStringBuilder(connectionString.value)
+                let builder = connectionString.newSqliteBuilder ()
                 builder.Pooling <- false
                 let isFileDatabase = builder.DataSource <> ":memory:" && builder.Mode <> SqliteOpenMode.Memory
 
@@ -341,8 +355,7 @@ module LibraryDatabaseStore =
                                 command.ExecuteNonQuery() |> ignore
 
                             if context.Database.EnsureCreated() then
-                                let stamp = LibrarySchemaStampRow(Id = 1, SchemaVersion = LibrarySchemaVersion.current.value)
-                                context.SchemaStamps.Add(stamp) |> ignore
+                                context.SchemaStamps.Add(LibrarySchemaVersion.current.stampRow) |> ignore
                                 context.SaveChanges() |> ignore
                                 Ok CreatedLibraryDatabase
                             else
@@ -365,13 +378,13 @@ module LibraryDatabaseStore =
 
     type LibraryDbContext with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
+        [<ElevationBoundary(nameof StorageBoundary, "EF Core finds a row by its raw key columns (spec 0050 001 §C)")>]
         member this.tryStoredVersion (id : LibraryEntryId) (version : VersionNumber) : Result<StoredEntryVersion option, StorageError> =
             match this.EntryVersions.Find(id.value, version.value) with
             | null -> Ok None
             | row -> row.toStoredVersion |> Result.map Some
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
+        [<ElevationBoundary(nameof StorageBoundary, "EF Core finds a row by its raw key columns (spec 0050 001 §C)")>]
         member this.tryLatestStored (id : LibraryEntryId) : Result<StoredEntryVersion option, StorageError> =
             match this.LatestVersions.Find(id.value) with
             | null -> Ok None
@@ -379,7 +392,7 @@ module LibraryDatabaseStore =
                 let version = VersionNumber latest.Version
                 this.tryStoredVersion id version
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
+        [<ElevationBoundary(nameof StorageBoundary, "EF Core finds a row by its raw key columns (spec 0050 001 §C)")>]
         member this.storedVersionsOf (id : LibraryEntryId) : Result<StoredEntryVersion list, StorageError> =
             query
                 {
@@ -392,7 +405,6 @@ module LibraryDatabaseStore =
                 versions |> Result.bind (fun versions -> row.toStoredVersion |> Result.map (fun stored -> stored :: versions))) (Ok [])
             |> Result.map List.rev
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
         member this.latestStoredOfKind (kind : LibraryEntryKind) : Result<StoredEntryVersion list, StorageError> =
             query
                 {
@@ -405,7 +417,6 @@ module LibraryDatabaseStore =
                 versions |> Result.bind (fun versions -> row.toStoredVersion |> Result.map (fun stored -> stored :: versions))) (Ok [])
             |> Result.map List.rev
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
         member this.stageVersion (stored : StoredEntryVersion) : Result<unit, StorageError> =
             match stored.versionRow, stored.envelope.facetRows, stored.envelope.sampleMaterialRows with
             | Error error, _, _
@@ -457,7 +468,6 @@ module LibraryDatabaseStore =
                     tracked.CurrentValues.SetValues(pulledSource)
                 Ok ()
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
         member this.stagePin (id : LibraryEntryId) (version : VersionNumber) : Result<StoredEntryVersion option, StorageError> =
             this.tryStoredVersion id version
             |> Result.bind (function
@@ -474,13 +484,13 @@ module LibraryDatabaseStore =
                         }
                     this.stageVersion pinned |> Result.map (fun () -> Some stored))
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
+        [<ElevationBoundary(nameof StorageBoundary, "EF Core finds a row by its raw key columns (spec 0050 001 §C)")>]
         member this.stageLatest (id : LibraryEntryId) (version : VersionNumber) : unit =
             match this.LatestVersions.Find(id.value) with
             | null -> this.LatestVersions.Add(LibraryLatestVersionRow(EntryId = id.value, Version = version.value)) |> ignore
             | row -> row.Version <- version.value
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
+        [<ElevationBoundary(nameof StorageBoundary, "EF Core finds a row by its raw key columns (spec 0050 001 §C)")>]
         member this.stageRemoval (id : LibraryEntryId) : unit =
             match this.LatestVersions.Find(id.value) with
             | null -> ()
@@ -489,7 +499,6 @@ module LibraryDatabaseStore =
             let versions = this.EntryVersions.Local |> Seq.filter (fun row -> row.EntryId = id.value) |> Seq.toList
             this.EntryVersions.RemoveRange(versions)
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
         member this.stageNewEntry (content : LibraryEntryContent) : Result<unit, StorageError> =
             content.``sealed``
             |> Result.bind (fun envelope ->
@@ -505,7 +514,6 @@ module LibraryDatabaseStore =
                 this.stageVersion stored
                 |> Result.map (fun () -> this.stageLatest content.id content.version))
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library database seam (001 §C): every EF Core and SQLite call is caught by LibraryDatabase.run")>]
         member this.stageEdit (latest : StoredEntryVersion) (decision : VersionDecision) (content : LibraryEntryContent) : Result<unit, StorageError> =
             match decision with
             | KeepCurrent -> Ok ()

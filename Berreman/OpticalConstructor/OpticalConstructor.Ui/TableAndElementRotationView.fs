@@ -106,16 +106,18 @@ type Setups.SetupSlot with
     /// projected through the live table view).
     member e.boxCorners : Vector3 list =
         let { primaryNormal = n1; secondaryNormal = n2; thirdAxis = n3 } = orientedBasis e.placement
-        let cx = e.placement.placementPoint.x / 1.0<meter>
-        let cy = e.placement.placementPoint.y / 1.0<meter>
+        let c = e.placement.placementPoint.toVector3
         let hb = e.zoom.value * (e.placement.box.b / 2.0 / 1.0<meter>)
         let h1 = e.zoom.value * (e.placement.box.a1 / 2.0 / 1.0<meter>)
         let h2 = e.zoom.value * (e.placement.box.a2 / 2.0 / 1.0<meter>)
         let corner (sb : float) (s1 : float) (s2 : float) : Vector3 =
+            let along1 = VectorScalar (sb * hb)
+            let along2 = VectorScalar (s1 * h1)
+            let along3 = VectorScalar (s2 * h2)
             Vector3.create
-                (cx + sb * hb * n1.x + s1 * h1 * n2.x + s2 * h2 * n3.x)
-                (cy + sb * hb * n1.y + s1 * h1 * n2.y + s2 * h2 * n3.y)
-                (sb * hb * n1.z + s1 * h1 * n2.z + s2 * h2 * n3.z)
+                (c.x + along1 * n1.x + along2 * n2.x + along3 * n3.x)
+                (c.y + along1 * n1.y + along2 * n2.y + along3 * n3.y)
+                (along1 * n1.z + along2 * n2.z + along3 * n3.z)
         [ corner 1.0 -1.0 -1.0; corner 1.0 -1.0 1.0; corner 1.0 1.0 1.0; corner 1.0 1.0 -1.0
           corner -1.0 -1.0 -1.0; corner -1.0 -1.0 1.0; corner -1.0 1.0 1.0; corner -1.0 1.0 -1.0 ]
 
@@ -1739,7 +1741,7 @@ type ScreenPoint with
 
     /// The screen distance to `other`, in pixels.
     member this.distanceTo (other : ScreenPoint) : CanvasLength =
-        CanvasLength (sqrt ((this.sx - other.sx) ** 2.0 + (this.sy - other.sy) ** 2.0))
+        CanvasLength (sqrt ((this.sx - other.sx).value ** 2.0 + (this.sy - other.sy).value ** 2.0))
 
 type ElementPlacement with
 
@@ -5785,15 +5787,14 @@ type Setups.SetupSlot with
                     Line.startPoint (edge.fromCorner.pick corners); Line.endPoint (edge.toCorner.pick corners); Line.stroke (brush boxColor); Line.strokeThickness weight.value
                 ] :> IView)
         let { primaryNormal = n1; secondaryNormal = n2 } = orientedBasis e.placement
-        let cx = e.placement.placementPoint.x / 1.0<meter>
-        let cy = e.placement.placementPoint.y / 1.0<meter>
-        let half = e.zoom.value * (e.placement.box.a2 / 2.0 / 1.0<meter>)
-        let centreScr = TableScene.projectOnScene view (Vector3.create cx cy 0.0)
-        let along (n : Vector3) (len : float) = TableScene.projectOnScene view (Vector3.create (cx + len * n.x) (cy + len * n.y) (len * n.z))
+        let c = e.placement.placementPoint.toVector3
+        let half = VectorScalar (e.zoom.value * (e.placement.box.a2 / 2.0 / 1.0<meter>))
+        let centreScr = TableScene.projectOnScene view c
+        let along (n : Vector3) (len : VectorScalar) = TableScene.projectOnScene view (Vector3.create (c.x + len * n.x) (c.y + len * n.y) (len * n.z))
         // The secondary (roll) normal is drawn toward −N2 so the yellow marker points UP on screen rather
         // than down (a drawing convention only — the element's actual orientation is unchanged).
-        edges @ [ line centreScr (along n1 (1.8 * half)) n1Color normalWidth
-                  line centreScr (along n2 (-(1.3 * half))) n2Color normalWidth ]
+        edges @ [ line centreScr (along n1 (VectorScalar 1.8 * half)) n1Color normalWidth
+                  line centreScr (along n2 (-(VectorScalar 1.3 * half))) n2Color normalWidth ]
 
 let private rotationHandlers (dispatch : TableAndElementRotationMsg -> unit) : RotationControls.Handlers =
     {
@@ -5994,7 +5995,7 @@ let tableAndElementRotationView (model : TableAndElementRotationModel) (dispatch
 let drawnPlacement (m : TableAndElementRotationModel) (i : SceneElementIndex) : ElementPlacement =
     let e = List.item i.value m.elements
     let node = (fst m.mainSnap).[i]
-    let centred = { e.placement with placementPoint = { x = node.position.x * 1.0<meter>; y = node.position.y * 1.0<meter> } }
+    let centred = { e.placement with placementPoint = { x = node.position.x.value * 1.0<meter>; y = node.position.y.value * 1.0<meter> } }
     match node.incoming with
     | Some dir when e.placement.catalogueKind.autoOrientsToBeam -> RayModel.orientedToBeam dir centred
     | _ -> centred
@@ -6279,8 +6280,8 @@ type ControlCaption with
 /// ranges) and a per-index AutomationId so a headless test can address it.
 let outOfBandBadge (i : SceneElementIndex) (c : ScreenPoint) (text : ControlCaption) : IView =
     SelectableTextBlock.create [
-        TextBlock.left (c.sx - 18.0)
-        TextBlock.top (c.sy - 26.0)
+        TextBlock.left (c.sx.value - 18.0)
+        TextBlock.top (c.sy.value - 26.0)
         TextBlock.text "⚠"
         TextBlock.fontWeight FontWeight.Bold
         TextBlock.foreground (brush (Color.FromRgb(200uy, 60uy, 40uy)))
@@ -7545,8 +7546,8 @@ let private elementMenuOverlay (model : TableAndElementRotationModel) (dispatch 
             | [] -> []
             | rows ->
                 let estimatedHeight = elementMenuRowHeight.value * float (List.length rows) + 12.0
-                let left = max 0.0 (min (tableAndElementRotationCanvasWidth - elementMenuMaxWidth.value) (menu.at.sx + 6.0))
-                let top = max 0.0 (min (tableAndElementRotationCanvasHeight - estimatedHeight) (menu.at.sy + 6.0))
+                let left = max 0.0 (min (tableAndElementRotationCanvasWidth - elementMenuMaxWidth.value) (menu.at.sx.value + 6.0))
+                let top = max 0.0 (min (tableAndElementRotationCanvasHeight - estimatedHeight) (menu.at.sy.value + 6.0))
                 [ Border.create [
                       yield! ConstructorUiId.elementMenu.groupAttributes<Border> ()
                       Canvas.left left
@@ -7590,8 +7591,8 @@ type TableAndElementRotationModel with
                 [ Ellipse.create [
                       yield! (ConstructorUiId.elementHover e.id).figureAttributes<Ellipse> ()
                       (ControlCaption $"{info.heading.value}\n{info.detail.value}").toolTipAttribute<Ellipse> ()
-                      Ellipse.left (c.sx - radius)
-                      Ellipse.top (c.sy - radius)
+                      Ellipse.left (c.sx.value - radius)
+                      Ellipse.top (c.sy.value - radius)
                       Ellipse.width (2.0 * radius)
                       Ellipse.height (2.0 * radius)
                       Ellipse.fill Brushes.Transparent

@@ -30,7 +30,7 @@ module MainSceneMsgTests =
         m |> updateTableAndElementRotation (PointerDown sp) |> updateTableAndElementRotation (PointerUp sp)
 
     /// A screen point clearly off the plate (the existing off-plate click precedent).
-    let private offPlate : ScreenPoint = { sx = TableScene.center.sx; sy = TableScene.center.sy + 200.0 }
+    let private offPlate : ScreenPoint = { sx = TableScene.center.sx; sy = TableScene.center.sy + CanvasLength 200.0 }
 
     /// Every catalogue kind, resolvable from its short palette code.
     let private allKinds : CatalogueKind list =
@@ -423,26 +423,26 @@ module MainSceneMsgTests =
     [<Fact>]
     let ``PointerMove without a press is inert`` () =
         let m = SceneTestFixture.mainScene ()
-        Assert.Equal<TableAndElementRotationModel>(m, updateTableAndElementRotation (PointerMove { sx = 10.0; sy = 10.0 }) m)
+        Assert.Equal<TableAndElementRotationModel>(m, updateTableAndElementRotation (PointerMove { sx = CanvasLength 10.0; sy = CanvasLength 10.0 }) m)
 
     [<Fact>]
     let ``a sub-threshold jiggle still counts as a click-select`` () =
         // Element 0 of the static scene sits at x = -0.5 m → screen centre - 100 px.
-        let start : ScreenPoint = { sx = TableScene.center.sx - 100.0; sy = TableScene.center.sy }
-        let nearby : ScreenPoint = { sx = start.sx + 1.0; sy = start.sy }
+        let start : ScreenPoint = { sx = TableScene.center.sx - CanvasLength 100.0; sy = TableScene.center.sy }
+        let nearby : ScreenPoint = { sx = start.sx + CanvasLength 1.0; sy = start.sy }
         let m = SceneTestFixture.staticScene () |> updateTableAndElementRotation (PointerDown start) |> updateTableAndElementRotation (PointerMove nearby) |> updateTableAndElementRotation (PointerUp nearby)
         Assert.Equal(ElementSelected (SceneElementIndex 0), m.selection)
 
     [<Fact>]
     let ``a pan-drag preserves the selection`` () =
-        let selected = clickAt { sx = TableScene.center.sx - 100.0; sy = TableScene.center.sy } (SceneTestFixture.staticScene ())
+        let selected = clickAt { sx = TableScene.center.sx - CanvasLength 100.0; sy = TableScene.center.sy } (SceneTestFixture.staticScene ())
         Assert.Equal(ElementSelected (SceneElementIndex 0), selected.selection)
-        let from : ScreenPoint = { sx = TableScene.center.sx + 50.0; sy = TableScene.center.sy + 50.0 }
+        let from : ScreenPoint = { sx = TableScene.center.sx + CanvasLength 50.0; sy = TableScene.center.sy + CanvasLength 50.0 }
         let dragged =
             selected
             |> updateTableAndElementRotation (PointerDown from)
-            |> updateTableAndElementRotation (PointerMove { sx = from.sx + 120.0; sy = from.sy })
-            |> updateTableAndElementRotation (PointerUp { sx = from.sx + 120.0; sy = from.sy })
+            |> updateTableAndElementRotation (PointerMove { sx = from.sx + CanvasLength 120.0; sy = from.sy })
+            |> updateTableAndElementRotation (PointerUp { sx = from.sx + CanvasLength 120.0; sy = from.sy })
         Assert.Equal(ElementSelected (SceneElementIndex 0), dragged.selection)
         Assert.True(close dragged.view.panX.value 120.0, "the drag panned the view")
 

@@ -50,7 +50,7 @@ type MuWithDispValueTests() =
     /// A linear real formula: a + b·x over the reduced wavelength x (µm).
     let linearFormula (a : double) (b : double) : DispersionFormula =
         {
-            terms = [ { lambda = 0.0; coefficients = [| a; b |]; power = 1; multiplier = 1.0 } ]
+            terms = [ { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue a; CoefficientValue b |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 } ]
             wavelengthScale = 1.0e-6<meter>
         }
 

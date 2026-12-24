@@ -40,7 +40,7 @@ module RendererTestTests =
     [<Fact>]
     let ``a clean click far from every element deselects; the renderer stays`` () =
         let m0 = initRendererTest ()
-        let far = { sx = 2.0; sy = 2.0 }
+        let far = { sx = CanvasLength 2.0; sy = CanvasLength 2.0 }
         let m1 = m0 |> updateRendererTest (RendererTestPointerDown far) |> updateRendererTest (RendererTestPointerUp far)
         Assert.Equal(None, m1.selected)
         Assert.Equal(m0.render.kind, m1.render.kind)
@@ -60,8 +60,8 @@ module RendererTestTests =
         let m0 = initRendererTest ()
         let dragged =
             m0
-            |> updateRendererTest (RendererTestPointerDown { sx = 100.0; sy = 100.0 })
-            |> updateRendererTest (RendererTestPointerMove { sx = 160.0; sy = 130.0 })
+            |> updateRendererTest (RendererTestPointerDown { sx = CanvasLength 100.0; sy = CanvasLength 100.0 })
+            |> updateRendererTest (RendererTestPointerMove { sx = CanvasLength 160.0; sy = CanvasLength 130.0 })
         Assert.True(abs (dragged.view.panX.value - 60.0) < 1e-9 && abs (dragged.view.panY.value - 30.0) < 1e-9, "a drag pans the view")
 
     [<Fact>]

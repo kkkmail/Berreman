@@ -19,6 +19,7 @@ module Placement =
     /// A real number of the table's vector space: a scale factor, a length along a
     /// direction or an inner product — one type for all three, as STL's
     /// `Softellect.Math.Scalar` (STL spec 0219 plan 4.5).
+    [<Struct>]
     type VectorScalar =
         | VectorScalar of float
 
@@ -37,21 +38,22 @@ module Placement =
 
     /// A pure, serializable 3-vector for box normals / oriented axes. This is
     /// deliberately NOT the Math.NET-backed engine `RealVector3` (`Geometry.fs:72`):
-    /// placement must JSON-round-trip and pass schema validation (AC-A6), and a
-    /// plain `{x;y;z}` record serializes through System.Text.Json with no custom
-    /// converter while keeping every geometry rule provable headless (constraint
+    /// placement must JSON-round-trip and pass schema validation (AC-A6), and
+    /// `CanonicalJson` writes this record as three plain numbers (single-case unions
+    /// unwrap) while keeping every geometry rule provable headless (constraint
     /// 0.3). It carries a direction only — no unit of measure.
-    [<Softellect.Sys.NumericCarrier("the components of a table-frame 3-vector, the numbers every rotation, reflection, refraction and crossing of the ray geometry computes with (R3; the serializable twin of the engine's MathNet-backed RealVector3)")>]
     type Vector3 =
         {
-            x : float
-            y : float
-            z : float
+            x : VectorScalar
+            y : VectorScalar
+            z : VectorScalar
         }
 
-        static member create (x : float) (y : float) (z : float) : Vector3 = { x = x; y = y; z = z }
+        static member create (x : VectorScalar) (y : VectorScalar) (z : VectorScalar) : Vector3 = { x = x; y = y; z = z }
 
-        member v.dot (w : Vector3) : VectorScalar = VectorScalar (v.x * w.x + v.y * w.y + v.z * w.z)
+        static member zero : Vector3 = Vector3.create VectorScalar.zero VectorScalar.zero VectorScalar.zero
+
+        member v.dot (w : Vector3) : VectorScalar = v.x * w.x + v.y * w.y + v.z * w.z
 
         member v.cross (w : Vector3) : Vector3 =
             {
@@ -60,11 +62,11 @@ module Placement =
                 z = v.x * w.y - v.y * w.x
             }
 
-        member v.norm : float = sqrt (v.dot v).value
+        member v.norm : VectorScalar = sqrt (v.dot v)
 
         member v.normalized : Vector3 =
             let n = v.norm
-            if n = 0.0 then v else { x = v.x / n; y = v.y / n; z = v.z / n }
+            if n = VectorScalar.zero then v else { x = v.x / n; y = v.y / n; z = v.z / n }
 
     /// The two orthonormal vectors spanning the cross-section perpendicular to a
     /// direction (B.1.1). `inPlane` is perpendicular to the direction within the
@@ -91,8 +93,8 @@ module Placement =
         member direction.crossSection : CrossSection =
             let d = direction.normalized
             let inPlane =
-                let candidate = Vector3.create (-d.y) d.x 0.0
-                if candidate.norm < 1.0e-12 then Vector3.create 0.0 1.0 0.0
+                let candidate = Vector3.create (-d.y) d.x VectorScalar.zero
+                if candidate.norm < VectorScalar 1.0e-12 then Vector3.create VectorScalar.zero (VectorScalar 1.0) VectorScalar.zero
                 else candidate.normalized
             { inPlane = inPlane; outOfPlane = (d.cross inPlane).normalized }
 
@@ -104,15 +106,15 @@ module Placement =
         /// R2/R3 on top, so at dialled 0 it faces the beam and a dialled value tilts it relative to the beam.
         member direction.beamOrientation : BeamOrientation =
             let d = direction.normalized
-            { steer = Angle (atan2 d.y d.x); tip = Angle (asin (max -1.0 (min 1.0 d.z))) }
+            { steer = Angle (atan2 d.y.value d.x.value); tip = Angle (asin (max -1.0 (min 1.0 d.z.value))) }
 
     /// The central-ray direction in the table frame at rest (the +X axis). An
     /// unrotated element's primary normal N1 points along this (A.3.3).
-    let centralRayDirection : Vector3 = Vector3.create 1.0 0.0 0.0
+    let centralRayDirection : Vector3 = Vector3.create (VectorScalar 1.0) VectorScalar.zero VectorScalar.zero
 
     /// The table-normal direction (the +Z axis, "up" out of the table plane). An
     /// unrotated element's secondary normal N2 points along this (A.3.3).
-    let tableNormal : Vector3 = Vector3.create 0.0 0.0 1.0
+    let tableNormal : Vector3 = Vector3.create VectorScalar.zero VectorScalar.zero (VectorScalar 1.0)
 
     /// Default face extent of an optical element (polarizer, sample, lens, mirror,
     /// detector): A_O (A.3.4). A single edit here restyles every optical element.
@@ -246,7 +248,7 @@ module Placement =
         /// The point lifted into the table plane (z = 0), in canonical meters. The
         /// placement point is the box centre (A.2).
         member p.toVector3 : Vector3 =
-            Vector3.create (p.x / 1.0<meter>) (p.y / 1.0<meter>) 0.0
+            Vector3.create (VectorScalar (p.x / 1.0<meter>)) (VectorScalar (p.y / 1.0<meter>)) VectorScalar.zero
 
     /// A table-frame direction an element can be moved along (spec 0046): x along the
     /// table's length (the central ray at rest), y across it, z up out of the table plane.
@@ -481,21 +483,22 @@ module Placement =
     /// The box centre as a table-frame 3-vector in metres: the placement point lifted to
     /// its height (spec 0046).
     let centreOf (p : ElementPlacement) : Vector3 =
-        Vector3.create (p.placementPoint.x / 1.0<meter>) (p.placementPoint.y / 1.0<meter>) (p.height / 1.0<meter>)
+        { p.placementPoint.toVector3 with z = VectorScalar (p.height / 1.0<meter>) }
 
     /// Rotate `v` about the unit-normalized `axis` by `angle` (Rodrigues' rotation
     /// formula). Reuses the engine `Angle` for the radian value (R-9). Used to
     /// build the oriented basis from the box's rest normals.
     let private rotateAbout (axis : Vector3) (angle : Angle) (v : Vector3) : Vector3 =
         let k = axis.normalized
-        let c = cos angle.value
-        let s = sin angle.value
-        let kv = (k.dot v).value
+        let c = VectorScalar (cos angle.value)
+        let s = VectorScalar (sin angle.value)
+        let oneMinusC = VectorScalar 1.0 - c
+        let kv = k.dot v
         let kxv = k.cross v
         {
-            x = v.x * c + kxv.x * s + k.x * kv * (1.0 - c)
-            y = v.y * c + kxv.y * s + k.y * kv * (1.0 - c)
-            z = v.z * c + kxv.z * s + k.z * kv * (1.0 - c)
+            x = v.x * c + kxv.x * s + k.x * kv * oneMinusC
+            y = v.y * c + kxv.y * s + k.y * kv * oneMinusC
+            z = v.z * c + kxv.z * s + k.z * kv * oneMinusC
         }
 
     /// The element's oriented basis in the table frame (A.3.3 / A.4): N1, N2 and N3.

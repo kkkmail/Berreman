@@ -19,9 +19,9 @@ module TableViewTests =
     let private close (a : float) (b : float) : bool = abs (a - b) <= tol
 
     let private ppm = PixelsPerMeter 200.0
-    let private center : ScreenPoint = { sx = 400.0; sy = 300.0 }
+    let private center : ScreenPoint = { sx = CanvasLength 400.0; sy = CanvasLength 300.0 }
     let private table = Table.defaultTable
-    let private vec (x : float) (y : float) (z : float) : Vector3 = Vector3.create x y z
+    let private vec (x : float) (y : float) (z : float) : Vector3 = Vector3.create (VectorScalar x) (VectorScalar y) (VectorScalar z)
 
     let private viewWith (r1 : float) (r2 : float) (r3 : float) : TableViewState =
         { Table.defaultView with r1 = Angle.degree (r1 * 1.0<deg>); r2 = Angle.degree (r2 * 1.0<deg>); r3 = Angle.degree (r3 * 1.0<deg>) }
@@ -33,16 +33,16 @@ module TableViewTests =
         let p = vec 0.3 0.2 0.0
         let s = ppm.value * Table.defaultView.zoom.value
         let projected = TableView.project ppm center Table.defaultView p
-        Assert.True(close projected.sx (center.sx + s * 0.3), $"sx = {projected.sx}")
+        Assert.True(close projected.sx.value (center.sx.value + s * 0.3), $"sx = {projected.sx.value}")
         // Screen Y runs DOWN, so +Y maps above the centre (smaller sy).
-        Assert.True(close projected.sy (center.sy - s * 0.2), $"sy = {projected.sy}")
+        Assert.True(close projected.sy.value (center.sy.value - s * 0.2), $"sy = {projected.sy.value}")
 
     [<Fact>]
     let ``the table origin projects to the canvas centre under any rotation`` () =
         for (r1, r2, r3) in [ (0.0, 0.0, 0.0); (37.0, 0.0, 0.0); (10.0, 25.0, 40.0); (-90.0, 60.0, -15.0) ] do
             let projected = TableView.project ppm center (viewWith r1 r2 r3) (vec 0.0 0.0 0.0)
-            Assert.True(close projected.sx center.sx && close projected.sy center.sy,
-                        $"origin projected to ({projected.sx}, {projected.sy}) at ({r1},{r2},{r3})")
+            Assert.True(close projected.sx.value center.sx.value && close projected.sy.value center.sy.value,
+                        $"origin projected to ({projected.sx.value}, {projected.sy.value}) at ({r1},{r2},{r3})")
 
     // --- Each rotation actually moves the projection -----------------------------------
 
@@ -51,28 +51,28 @@ module TableViewTests =
         // A 90 deg in-plane spin sends +X (right) to +Y (up): screen x back to centre, y above.
         let s = ppm.value * Table.defaultView.zoom.value
         let projected = TableView.project ppm center (viewWith 90.0 0.0 0.0) (vec 1.0 0.0 0.0)
-        Assert.True(close projected.sx center.sx, $"sx = {projected.sx}")
-        Assert.True(close projected.sy (center.sy - s * 1.0), $"sy = {projected.sy}")
+        Assert.True(close projected.sx.value center.sx.value, $"sx = {projected.sx.value}")
+        Assert.True(close projected.sy.value (center.sy.value - s * 1.0), $"sy = {projected.sy.value}")
 
     [<Fact>]
     let ``R2 pitch tilts the +Y edge out of the plane and foreshortens it onto the centre line`` () =
         // A 90 deg pitch about the screen-horizontal axis sends +Y to the depth axis, so it
         // projects onto the centre line (no screen-Y offset) — the table is seen edge-on.
         let projected = TableView.project ppm center (viewWith 0.0 90.0 0.0) (vec 0.0 1.0 0.0)
-        Assert.True(close projected.sx center.sx && close projected.sy center.sy,
-                    $"(+Y) projected to ({projected.sx}, {projected.sy})")
+        Assert.True(close projected.sx.value center.sx.value && close projected.sy.value center.sy.value,
+                    $"(+Y) projected to ({projected.sx.value}, {projected.sy.value})")
 
     [<Fact>]
     let ``R3 yaw tilts the +X axis out of the plane and foreshortens it onto the centre line`` () =
         let projected = TableView.project ppm center (viewWith 0.0 0.0 90.0) (vec 1.0 0.0 0.0)
-        Assert.True(close projected.sx center.sx && close projected.sy center.sy,
-                    $"(+X) projected to ({projected.sx}, {projected.sy})")
+        Assert.True(close projected.sx.value center.sx.value && close projected.sy.value center.sy.value,
+                    $"(+X) projected to ({projected.sx.value}, {projected.sy.value})")
 
     [<Fact>]
     let ``a small pitch genuinely changes a point's projection (R2 is no longer inert)`` () =
         let flat = TableView.project ppm center Table.defaultView (vec 0.0 0.5 0.0)
         let tilted = TableView.project ppm center (viewWith 0.0 30.0 0.0) (vec 0.0 0.5 0.0)
-        Assert.True(abs (flat.sy - tilted.sy) > 1.0, $"pitch left the projection unchanged: {flat.sy} vs {tilted.sy}")
+        Assert.True(abs (flat.sy.value - tilted.sy.value) > 1.0, $"pitch left the projection unchanged: {flat.sy.value} vs {tilted.sy.value}")
 
     // --- The projection inverts (round-trip on the table plane) ------------------------
 
@@ -100,9 +100,9 @@ module TableViewTests =
     let ``the plate is a 1.2 x 2.0 x 0.10 m box with eight corners and twelve edges`` () =
         Assert.Equal(8, List.length table.plateCorners3D)
         Assert.Equal(12, List.length TableView.plateEdges)
-        let xs = table.plateCorners3D |> List.map (fun c -> c.x)
-        let ys = table.plateCorners3D |> List.map (fun c -> c.y)
-        let zs = table.plateCorners3D |> List.map (fun c -> c.z)
+        let xs = table.plateCorners3D |> List.map (fun c -> c.x.value)
+        let ys = table.plateCorners3D |> List.map (fun c -> c.y.value)
+        let zs = table.plateCorners3D |> List.map (fun c -> c.z.value)
         Assert.True(close (List.max xs - List.min xs) 2.0, "length (X) should be 2.0 m")
         Assert.True(close (List.max ys - List.min ys) 1.2, "width (Y) should be 1.2 m")
         Assert.True(close (List.max zs - List.min zs) 0.10, "thickness (Z) should be 0.10 m")
@@ -113,7 +113,7 @@ module TableViewTests =
     let ``a click on the projected table hits it and a click far outside misses`` () =
         let view = Table.defaultView
         Assert.True((TableView.tableHit ppm center view table center = InsidePolygon), "centre of the plate should hit")
-        Assert.True((TableView.tableHit ppm center view table { sx = center.sx + 10000.0; sy = center.sy } = OutsidePolygon),
+        Assert.True((TableView.tableHit ppm center view table { sx = center.sx + CanvasLength 10000.0; sy = center.sy } = OutsidePolygon),
                     "a click far off the plate should miss")
 
     [<Fact>]
@@ -121,8 +121,8 @@ module TableViewTests =
         let view = viewWith 30.0 20.0 15.0
         // The centroid of the projected top face is, by convexity, inside the projected plate.
         let face = table.plateTopFace |> List.map (TableView.project ppm center view)
-        let cx = face |> List.averageBy (fun p -> p.sx)
-        let cy = face |> List.averageBy (fun p -> p.sy)
+        let cx = CanvasLength (face |> List.averageBy (fun p -> p.sx.value))
+        let cy = CanvasLength (face |> List.averageBy (fun p -> p.sy.value))
         Assert.True((TableView.tableHit ppm center view table { sx = cx; sy = cy } = InsidePolygon),
                     "the tumbled plate's own centre should still select it")
 

@@ -17,7 +17,7 @@ module CatalogueFolderStore =
 
     type FileName with
 
-        [<ElevationBoundary(nameof IoBoundary, "the filesystem writer consumes bytes at the IO boundary")>]
+        [<ElevationBoundary(nameof IoBoundary, "the .NET file calls take a file's content as raw bytes (spec 0050 S4.1)")>]
         member private this.writeBytesWithPolicy (policy : ExistingFilePolicy) (bytes : FileByteContent) : Result<unit, StorageError> =
             let tmp = FileName $"{this.value}.tmp"
             let mutable cleanupRequired = false
@@ -47,12 +47,10 @@ module CatalogueFolderStore =
                 Error (FileIoExn e)
 
         /// Writes through a sibling `.tmp` and replaces the whole file; failures clean up and return FileIoExn (spec 0050 §4; S4.1).
-        [<ElevationBoundary(nameof IoBoundary, "the filesystem writer consumes bytes at the IO boundary")>]
         member this.writeBytesAtomically (bytes : FileByteContent) : Result<unit, StorageError> =
             this.writeBytesWithPolicy OverwriteExistingFile bytes
 
         /// Creates a sibling `.tmp` exclusively, refuses replacement and cleans up only its own staging file (spec 0050 S4.2).
-        [<ElevationBoundary(nameof IoBoundary, "the filesystem writer consumes bytes at the IO boundary")>]
         member this.writeNewBytesAtomically (bytes : FileByteContent) : Result<unit, StorageError> =
             this.writeBytesWithPolicy RefuseExistingFile bytes
 

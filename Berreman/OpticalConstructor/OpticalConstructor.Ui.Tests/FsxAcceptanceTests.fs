@@ -325,7 +325,7 @@ module FsxAcceptanceTests =
 
     /// The same Sellmeier as data: the Domain lowering, one isotropic segment over the 300–700 nm sweep.
     let private dispersiveGlassComplexity : MaterialComplexity =
-        let sellmeier = Sellmeier { b = [ 1.43; 0.65 ]; c = [ 0.073 * 0.073; 0.12 * 0.12 ]; wavelengthUnit = Micrometer; thermoOptic = None }
+        let sellmeier = Sellmeier { b = [ CoefficientValue 1.43; CoefficientValue 0.65 ]; c = [ CoefficientValue (0.073 * 0.073); CoefficientValue (0.12 * 0.12) ]; wavelengthUnit = Micrometer; thermoOptic = None }
         let sweep : WaveLengthInterval = { lower = WaveLength.nm 300.0<nm>; upper = WaveLength.nm 700.0<nm> }
         {
             eps = EpsWithDispValue (IsotropicDispersive [ { wavelengthInterval = sweep; dispersion = sellmeier.toEpsAxis } ])

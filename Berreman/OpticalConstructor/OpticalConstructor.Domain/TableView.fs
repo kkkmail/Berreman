@@ -27,14 +27,24 @@ open OpticalConstructor.Domain.Table
 /// default view is exactly the straight top-down layout.
 module TableView =
 
+    /// A signed length on a scene canvas, in logical (device-independent) pixels: a coordinate, an
+    /// offset between two of them, a radius or a size.
+    [<Struct>]
+    type CanvasLength =
+        | CanvasLength of float
+
+        member this.value = let (CanvasLength l) = this in l
+
+        static member (+) (CanvasLength a, CanvasLength b) : CanvasLength = CanvasLength (a + b)
+        static member (-) (CanvasLength a, CanvasLength b) : CanvasLength = CanvasLength (a - b)
+
     /// A point projected to the screen / canvas in logical (pixel) units. Screen +x runs to
-    /// the right and +y runs DOWN (the Avalonia convention). Pure floats — the FuncUI binding
-    /// maps it to an `Avalonia.Point`.
-    [<Softellect.Sys.NumericCarrier("the components of a screen-frame 2-vector in logical pixels, the numbers every projection, hit test, drag and drawing of the scene computes with (R3; the Avalonia-free twin of Avalonia.Point, as Vector3 is the table frame's)")>]
+    /// the right and +y runs DOWN (the Avalonia convention). The FuncUI binding maps it to an
+    /// `Avalonia.Point`.
     type ScreenPoint =
         {
-            sx : float
-            sy : float
+            sx : CanvasLength
+            sy : CanvasLength
         }
 
     /// The base scale of the projection, in screen pixels per canonical meter; the view's
@@ -74,22 +84,22 @@ module TableView =
 
     /// Rotate a table-frame point about the fixed +Z (viewing) axis by `a` — the R1 spin.
     let private rotateZ (a : Angle) (p : Vector3) : Vector3 =
-        let c = cos a.value
-        let s = sin a.value
+        let c = VectorScalar (cos a.value)
+        let s = VectorScalar (sin a.value)
         Vector3.create (p.x * c - p.y * s) (p.x * s + p.y * c) p.z
 
     /// Rotate a table-frame point about the fixed +X (screen-horizontal) axis by `a` — the
     /// R2 pitch.
     let private rotateX (a : Angle) (p : Vector3) : Vector3 =
-        let c = cos a.value
-        let s = sin a.value
+        let c = VectorScalar (cos a.value)
+        let s = VectorScalar (sin a.value)
         Vector3.create p.x (p.y * c - p.z * s) (p.y * s + p.z * c)
 
     /// Rotate a table-frame point about the fixed +Y (screen-vertical) axis by `a` — the R3
     /// yaw.
     let private rotateY (a : Angle) (p : Vector3) : Vector3 =
-        let c = cos a.value
-        let s = sin a.value
+        let c = VectorScalar (cos a.value)
+        let s = VectorScalar (sin a.value)
         Vector3.create (p.x * c + p.z * s) p.y (-p.x * s + p.z * c)
 
     /// The composed table-view rotation (R1 spin, then R2 pitch, then R3 yaw), all about the
@@ -106,8 +116,8 @@ module TableView =
         let r = rotate view p
         let s = pixelsPerMeter.value * view.zoom.value
         {
-            sx = center.sx + view.panX.value + s * r.x
-            sy = center.sy + view.panY.value - s * r.y
+            sx = CanvasLength (center.sx.value + view.panX.value + s * r.x.value)
+            sy = CanvasLength (center.sy.value + view.panY.value - s * r.y.value)
         }
 
     /// The twelve edges of a box over its eight corners (`OpticalTable.plateCorners3D`'s order):
@@ -126,6 +136,11 @@ module TableView =
           { fromCorner = BoxCorner 2; toCorner = BoxCorner 6 }
           { fromCorner = BoxCorner 3; toCorner = BoxCorner 7 } ]
 
+    /// Where the line through `a` and `b`, which must differ in height, is at the height `y`.
+    let private crossingAt (y : CanvasLength) (a : ScreenPoint) (b : ScreenPoint) : CanvasLength =
+        let ax, ay = a.sx.value, a.sy.value
+        CanvasLength (ax + (y.value - ay) * (b.sx.value - ax) / (b.sy.value - ay))
+
     /// Whether a screen point lies inside a projected polygon — the even-odd ray cast (the
     /// same rule `ConstructorView.hitTest` uses), closing the polygon by wrapping the last
     /// vertex back to the first.
@@ -137,8 +152,7 @@ module TableView =
             |> List.fold
                 (fun containment (a, b) ->
                     if (a.sy > pt.sy) <> (b.sy > pt.sy) then
-                        let xAtY = a.sx + (pt.sy - a.sy) * (b.sx - a.sx) / (b.sy - a.sy)
-                        if pt.sx < xAtY then containment.crossed else containment
+                        if pt.sx < crossingAt pt.sy a b then containment.crossed else containment
                     else containment)
                 OutsidePolygon
 
@@ -167,8 +181,8 @@ module TableView =
         if abs det < 1.0e-12 then None
         else
             let s = pixelsPerMeter.value * view.zoom.value
-            let xr = (pt.sx - center.sx - view.panX.value) / s
-            let yr = -(pt.sy - center.sy - view.panY.value) / s
+            let xr = ((pt.sx - center.sx).value - view.panX.value) / s
+            let yr = -((pt.sy - center.sy).value - view.panY.value) / s
             let x = (d * xr - b * yr) / det
             let y = (-cc * xr + a * yr) / det
             Some { x = x * 1.0<meter>; y = y * 1.0<meter> }

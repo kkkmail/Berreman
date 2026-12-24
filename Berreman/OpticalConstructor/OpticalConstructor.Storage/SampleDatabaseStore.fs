@@ -8,13 +8,11 @@ open OpticalConstructor.Domain.LibraryEntryFiles
 open OpticalConstructor.Domain.Lifecycle
 open OpticalConstructor.Storage.Errors
 open OpticalConstructor.Storage.LibraryDatabaseStore
-open Softellect.Sys
 
 module SampleDatabaseStore =
 
     type SampleProxy with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the SQLite samples store (001 §C): every field is one LibraryDatabase.run over the entry-version rows")>]
         static member createInDatabase (database : LibraryDatabase) : SampleProxy =
             let storageResult (result : Result<'Outcome, StorageError>) : Result<'Outcome, SampleError> =
                 result |> Result.mapError (fun error -> SampleStoreUnavailableErr error.describe)

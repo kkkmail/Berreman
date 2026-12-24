@@ -199,7 +199,7 @@ module BeamLayout =
     let private add (a : Vector3) (b : Vector3) : Vector3 = Vector3.create (a.x + b.x) (a.y + b.y) (a.z + b.z)
     let private sub (a : Vector3) (b : Vector3) : Vector3 = Vector3.create (a.x - b.x) (a.y - b.y) (a.z - b.z)
     let private scale (factor : VectorScalar) (a : Vector3) : Vector3 =
-        Vector3.create (factor.value * a.x) (factor.value * a.y) (factor.value * a.z)
+        Vector3.create (factor * a.x) (factor * a.y) (factor * a.z)
 
     /// A length along a beam as the factor that scales a unit direction to it.
     let private lengthFactor (length : float<meter>) : VectorScalar = VectorScalar (length / 1.0<meter>)

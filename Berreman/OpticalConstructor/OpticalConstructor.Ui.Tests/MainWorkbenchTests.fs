@@ -94,7 +94,7 @@ module MainWorkbenchTests =
     /// Rename a built-in category through the proxy (built-ins ARE renamable — no origin guard on
     /// update), failing the test on a typed rejection.
     let private renameGlass (categories : CategoryProxy) (newName : string) : unit =
-        match categories.updateCategory { id = CategoryIds.glass; name = CategoryName newName; visibility = SelectableOnCreate; origin = BuiltInCategory } with
+        match categories.updateCategory { id = CategoryIds.glass; name = EntryName newName; visibility = SelectableOnCreate; origin = BuiltInCategory } with
         | Ok () -> ()
         | Error e -> Assert.Fail($"rename failed: %A{e}")
 

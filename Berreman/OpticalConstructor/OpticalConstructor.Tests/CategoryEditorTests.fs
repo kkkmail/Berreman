@@ -48,7 +48,7 @@ module CategoryEditorTests =
         // The acceptance: Begin then name produces the typed row, and commit projects the Add intent.
         let state1 = okState (applyCategoryMsg BeginAddCategory (init (BuiltinCatalogue.categories ())))
         let id = inProgressId state1
-        let state2 = okState (applyCategoryMsg (SetCategoryName (id, CategoryName "Ferroelectrics")) state1)
+        let state2 = okState (applyCategoryMsg (SetCategoryName (id, EntryName "Ferroelectrics")) state1)
         match state2.rows |> List.tryFind (fun c -> c.id = id) with
         | Some row ->
             Assert.Equal("Ferroelectrics", row.name.value)
@@ -72,7 +72,7 @@ module CategoryEditorTests =
         | Error (InvalidCategoryErr reason) -> Assert.False(String.IsNullOrWhiteSpace reason)
         | other -> Assert.Fail($"expected Error (InvalidCategoryErr _), got %A{other}")
         let id = inProgressId state1
-        let state2 = okState (applyCategoryMsg (SetCategoryName (id, CategoryName "   ")) state1)
+        let state2 = okState (applyCategoryMsg (SetCategoryName (id, EntryName "   ")) state1)
         match state2.commit with
         | Error (InvalidCategoryErr _) -> ()
         | other -> Assert.Fail($"expected Error (InvalidCategoryErr _), got %A{other}")
@@ -80,7 +80,7 @@ module CategoryEditorTests =
     [<Fact>]
     let ``SetCategoryName renames a seeded built-in row and commit projects a RenameCategory intent`` () =
         // Built-ins ARE renamable (step 3) — the editor projects a RenameCategory the proxy accepts.
-        let state1 = okState (applyCategoryMsg (SetCategoryName (CategoryIds.glass, CategoryName "Glass (renamed)")) (init (BuiltinCatalogue.categories ())))
+        let state1 = okState (applyCategoryMsg (SetCategoryName (CategoryIds.glass, EntryName "Glass (renamed)")) (init (BuiltinCatalogue.categories ())))
         match state1.rows |> List.tryFind (fun c -> c.id = CategoryIds.glass) with
         | Some row -> Assert.Equal("Glass (renamed)", row.name.value)
         | None -> Assert.Fail("the glass row vanished from the working rows")
@@ -94,7 +94,7 @@ module CategoryEditorTests =
     [<Fact>]
     let ``SetCategoryName on an id the working rows do not hold surfaces the typed UnknownCategoryId`` () =
         let ghost = CategoryId.create ()
-        match applyCategoryMsg (SetCategoryName (ghost, CategoryName "Nowhere")) (init (BuiltinCatalogue.categories ())) with
+        match applyCategoryMsg (SetCategoryName (ghost, EntryName "Nowhere")) (init (BuiltinCatalogue.categories ())) with
         | Error (UnknownCategoryIdErr reason) -> Assert.Contains(string ghost.value, reason)
         | other -> Assert.Fail($"expected Error (UnknownCategoryIdErr _), got %A{other}")
 
@@ -137,13 +137,13 @@ module CategoryEditorTests =
         // One round touching all three verbs — the commit projection separates them by diff.
         let s1 = okState (applyCategoryMsg BeginAddCategory (init (BuiltinCatalogue.categories ())))
         let newId = inProgressId s1
-        let s2 = okState (applyCategoryMsg (SetCategoryName (newId, CategoryName "New user category")) s1)
-        let s3 = okState (applyCategoryMsg (SetCategoryName (CategoryIds.glass, CategoryName "Glass (renamed)")) s2)
+        let s2 = okState (applyCategoryMsg (SetCategoryName (newId, EntryName "New user category")) s1)
+        let s3 = okState (applyCategoryMsg (SetCategoryName (CategoryIds.glass, EntryName "Glass (renamed)")) s2)
         let s4 = okState (applyCategoryMsg (RemoveCategoryRow CategoryIds.metal) s3)
         match s4.commit with
         | Ok intents ->
             Assert.Equal(3, List.length intents)
-            let added = { id = newId; name = CategoryName "New user category"; visibility = SelectableOnCreate; origin = UserCategory }
+            let added = { id = newId; name = EntryName "New user category"; visibility = SelectableOnCreate; origin = UserCategory }
             Assert.Contains(AddCategory added, intents)
             Assert.True(intents |> List.exists (fun i -> match i with | RenameCategory c -> c.id = CategoryIds.glass | _ -> false))
             Assert.True(intents |> List.exists (fun i -> match i with | RemoveCategory id -> id = CategoryIds.metal | _ -> false))

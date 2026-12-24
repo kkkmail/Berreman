@@ -10,13 +10,11 @@ open OpticalConstructor.Storage.Errors
 open OpticalConstructor.Storage.LibraryDatabaseStore
 open OpticalConstructor.Storage.SampleDatabaseStore
 open OpticalConstructor.Storage.SourceDatabaseStore
-open Softellect.Sys
 
 module PresetDatabaseStore =
 
     type LibraryEntryStore with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the SQLite preset store (001 §C): every field is one LibraryDatabase.run over the entry-version rows")>]
         static member createInDatabase (database : LibraryDatabase) : LibraryEntryStore =
             let storageResult (result : Result<'Outcome, StorageError>) : Result<'Outcome, LibraryError> =
                 result |> Result.mapError (fun error -> LibraryUnavailableErr error.describe)

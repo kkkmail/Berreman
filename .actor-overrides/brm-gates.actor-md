@@ -28,11 +28,10 @@ duplicate it here. What you need to know while implementing:
   count is at least the baseline from the prior green step's
   checkpoint record (`.checkpoints-json`, maintained by the
   arc-runner). You never author baselines yourself.
-- **The tree is ELEV-clean.** The known-findings list
-  (`Elevation/elevation-known-findings.json`) is empty, so every ELEV
-  finding (ELEV004 excepted) fails `elevation`:
+- **The tree is ELEV-clean.** Every ELEV finding (ELEV004 excepted) fails
+  `elevation`; no list lets one through:
   - every line you write is ELEV-clean;
-  - never add an entry to the list, and never edit
-    `.elevation-analyzers.json` or the analyzers to silence a finding;
+  - never edit `.elevation-analyzers.json` or the analyzers to silence a
+    finding;
   - a mark (`[<ElevationBoundary>]`, `[<NumericCarrier>]`) goes on a
     declaration, never on a module, and only where AGENTS.md allows it.

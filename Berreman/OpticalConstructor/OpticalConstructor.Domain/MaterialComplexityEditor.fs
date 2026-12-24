@@ -258,13 +258,18 @@ type ComplexRefractionIndex with
     /// The real part n of n + ik (what a transparent rung reads).
     member private index.realPart : RefractionIndex = RefractionIndex index.value.Real
 
+type RefractionIndex with
+
+    /// The index as the n of a constant model.
+    member private index.toCoefficientValue : CoefficientValue = CoefficientValue index.value
+
 type DispersionValue with
 
     /// The formula whose value is this one at every wavelength: a real constant over an nm-reduced abscissa
     /// (the dispersive gyration / Polder seeds — models carry their own scales).
     member private value.constantFormula : DispersionFormula =
         {
-            terms = [ { lambda = 0.0; coefficients = [| value.value |]; power = 1; multiplier = 1.0 } ]
+            terms = [ { lambda = CoefficientValue 0.0; coefficients = [| value.toCoefficientValue |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 } ]
             wavelengthScale = toMeters Nanometer (UnitMagnitude 1.0)
         }
 
@@ -293,7 +298,7 @@ let defaultPolderDispersion : PolderValue<DispersionFormula> =
 /// The default segment model, a flat n = `defaultRefractionIndex`, k = 0; lowered, it is also the raw
 /// `SumOfTerms` default (the nm scale and the real constant terms `toEpsAxis` writes).
 let private defaultConstantNk : DispersionModel =
-    ConstantNK { n = defaultRefractionIndex.value; k = 0.0; wavelengthUnit = Nanometer; thermoOptic = None }
+    ConstantNK { n = defaultRefractionIndex.toCoefficientValue; k = CoefficientValue 0.0; wavelengthUnit = Nanometer; thermoOptic = None }
 
 /// The dispersion-model choices the segment picker offers, each seeded with a
 /// representative published/default coefficient set (the Forouhi–Bloomer set is
@@ -307,28 +312,28 @@ let defaultModelChoices : DispersionModel list =
         // Length-based models are seeded in NANOMETRES (spec 0033 comment 009): the BK7 / a-glass
         // coefficients converted from their conventional µm form — the wavelength-squared / -fourth
         // terms scale by 1e6 / 1e12 so the evaluated index is identical, just displayed in nm.
-        Cauchy { a = 1.5; b = 0.004 * 1.0e6; c = 0.0; wavelengthUnit = Nanometer; thermoOptic = None }
+        Cauchy { a = CoefficientValue 1.5; b = CoefficientValue (0.004 * 1.0e6); c = CoefficientValue 0.0; wavelengthUnit = Nanometer; thermoOptic = None }
         Sellmeier
             {
-                b = [ 1.03961212; 0.231792344; 1.01046945 ]
-                c = [ 0.00600069867 * 1.0e6; 0.0200179144 * 1.0e6; 103.560653 * 1.0e6 ]
+                b = [ CoefficientValue 1.03961212; CoefficientValue 0.231792344; CoefficientValue 1.01046945 ]
+                c = [ CoefficientValue (0.00600069867 * 1.0e6); CoefficientValue (0.0200179144 * 1.0e6); CoefficientValue (103.560653 * 1.0e6) ]
                 wavelengthUnit = Nanometer
                 thermoOptic = None
             }
-        Lorentz { epsInf = 2.25; strength = [ 1.0 ]; resonance = [ 4.0 ]; damping = [ 0.1 ]; wavelengthUnit = ElectronVolt; thermoOptic = None }
-        Drude { epsInf = 1.0; plasmaFrequency = 9.03; dampingFrequency = 0.05; wavelengthUnit = ElectronVolt; thermoOptic = None }
-        TaucLorentz { epsInf = 1.0; amplitude = 100.0; resonance = 3.6; broadening = 2.0; bandGap = 1.5; wavelengthUnit = ElectronVolt; thermoOptic = None }
-        GaussianOscillator { epsInf = 2.0; amplitude = 0.5; energy = 3.0; broadening = 0.5; wavelengthUnit = ElectronVolt; thermoOptic = None }
-        ForouhiBloomer { nInf = sqrt 3.453; a = 0.865; b = 6.703; c = 13.237; bandGap = 0.906; wavelengthUnit = ElectronVolt; thermoOptic = None }
+        Lorentz { epsInf = CoefficientValue 2.25; strength = [ CoefficientValue 1.0 ]; resonance = [ CoefficientValue 4.0 ]; damping = [ CoefficientValue 0.1 ]; wavelengthUnit = ElectronVolt; thermoOptic = None }
+        Drude { epsInf = CoefficientValue 1.0; plasmaFrequency = CoefficientValue 9.03; dampingFrequency = CoefficientValue 0.05; wavelengthUnit = ElectronVolt; thermoOptic = None }
+        TaucLorentz { epsInf = CoefficientValue 1.0; amplitude = CoefficientValue 100.0; resonance = CoefficientValue 3.6; broadening = CoefficientValue 2.0; bandGap = CoefficientValue 1.5; wavelengthUnit = ElectronVolt; thermoOptic = None }
+        GaussianOscillator { epsInf = CoefficientValue 2.0; amplitude = CoefficientValue 0.5; energy = CoefficientValue 3.0; broadening = CoefficientValue 0.5; wavelengthUnit = ElectronVolt; thermoOptic = None }
+        ForouhiBloomer { nInf = CoefficientValue (sqrt 3.453); a = CoefficientValue 0.865; b = CoefficientValue 6.703; c = CoefficientValue 13.237; bandGap = CoefficientValue 0.906; wavelengthUnit = ElectronVolt; thermoOptic = None }
         BrendelBormann
             {
-                plasmaFrequency = 9.03
-                intrabandStrength = 0.770
-                intrabandDamping = 0.050
-                strength = [ 0.054; 0.050; 0.312; 0.719; 1.648 ]
-                resonance = [ 0.218; 2.885; 4.069; 6.137; 27.97 ]
-                damping = [ 0.074; 0.035; 0.083; 0.125; 0.179 ]
-                broadening = [ 0.742; 0.349; 0.830; 1.246; 1.795 ]
+                plasmaFrequency = CoefficientValue 9.03
+                intrabandStrength = CoefficientValue 0.770
+                intrabandDamping = CoefficientValue 0.050
+                strength = [ CoefficientValue 0.054; CoefficientValue 0.050; CoefficientValue 0.312; CoefficientValue 0.719; CoefficientValue 1.648 ]
+                resonance = [ CoefficientValue 0.218; CoefficientValue 2.885; CoefficientValue 4.069; CoefficientValue 6.137; CoefficientValue 27.97 ]
+                damping = [ CoefficientValue 0.074; CoefficientValue 0.035; CoefficientValue 0.083; CoefficientValue 0.125; CoefficientValue 0.179 ]
+                broadening = [ CoefficientValue 0.742; CoefficientValue 0.349; CoefficientValue 0.830; CoefficientValue 1.246; CoefficientValue 1.795 ]
                 wavelengthUnit = ElectronVolt
                 thermoOptic = None
             }

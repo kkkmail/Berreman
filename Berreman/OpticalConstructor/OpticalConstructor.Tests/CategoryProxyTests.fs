@@ -19,7 +19,7 @@ module private CategoryProxyTestData =
         BuiltinCatalogue.category CategoryIds.vacuumCategory
 
     let minted () : MaterialCategory =
-        { id = CategoryId.create (); name = CategoryName "Test category (minted)"; visibility = SelectableOnCreate; origin = UserCategory }
+        { id = CategoryId.create (); name = EntryName "Test category (minted)"; visibility = SelectableOnCreate; origin = UserCategory }
 
     let userCategoryId : CategoryId = Guid.Parse "7f1e2d3c-4b5a-6978-8091-a2b3c4d5e6f7" |> CategoryId
 
@@ -28,7 +28,7 @@ module private CategoryProxyTestData =
     let referencingMaterialId : MaterialId = Guid.Parse "9b3c4d5e-6f70-8192-a2b3-c4d5e6f70819" |> MaterialId
 
     let userCategory (id : CategoryId) (name : string) : MaterialCategory =
-        { id = id; name = CategoryName name; visibility = SelectableOnCreate; origin = UserCategory }
+        { id = id; name = EntryName name; visibility = SelectableOnCreate; origin = UserCategory }
 
     let referencingMaterial (categoryId : CategoryId) : MaterialEntry =
         let glass = BuiltinCatalogue.material MaterialIds.glass152
@@ -54,7 +54,7 @@ type CategoryProxyContract () =
             Assert.Equal(List.length (BuiltinCatalogue.categories ()) + 1, List.length l)
             Assert.Contains(userCategoryId, l |> List.map (fun c -> c.id))
         | Error err -> Assert.Fail($"%A{err}")
-        match categories.updateCategory { cat with name = CategoryName "Renamed category" } with
+        match categories.updateCategory { cat with name = EntryName "Renamed category" } with
         | Ok () -> ()
         | other -> Assert.Fail($"expected Ok () from update, got %A{other}")
         match categories.listCategories () with
@@ -82,7 +82,7 @@ type CategoryProxyContract () =
         match categories.addCategory cat with
         | Ok () -> ()
         | other -> Assert.Fail($"expected Ok () from the first add, got %A{other}")
-        match categories.addCategory { cat with name = CategoryName "My category (re-added)" } with
+        match categories.addCategory { cat with name = EntryName "My category (re-added)" } with
         | Error (DuplicateCategoryIdErr reason) -> Assert.Contains(string userCategoryId.value, reason)
         | other -> Assert.Fail($"expected Error (DuplicateCategoryIdErr _), got %A{other}")
 
@@ -97,7 +97,7 @@ type CategoryProxyContract () =
         | Ok l -> Assert.DoesNotContain(userCategoryId, l |> List.map (fun c -> c.id))
         | Error err -> Assert.Fail($"%A{err}")
         let glass = BuiltinCatalogue.category CategoryIds.glass
-        match categories.updateCategory { glass with name = CategoryName "" } with
+        match categories.updateCategory { glass with name = EntryName "" } with
         | Error (InvalidCategoryErr _) -> ()
         | other -> Assert.Fail($"expected Error (InvalidCategoryErr _), got %A{other}")
         match categories.listCategories () with
@@ -111,7 +111,7 @@ type CategoryProxyContract () =
     member this.``the real store renames a built-in category — built-ins ARE renamable`` () : unit =
         let categories, _ = this.stores ()
         let glass = BuiltinCatalogue.category CategoryIds.glass
-        match categories.updateCategory { glass with name = CategoryName "Glass (renamed)" } with
+        match categories.updateCategory { glass with name = EntryName "Glass (renamed)" } with
         | Ok () -> ()
         | other -> Assert.Fail($"expected Ok () renaming a built-in, got %A{other}")
         match categories.listCategories () with
@@ -191,8 +191,8 @@ type CategoryProxyTests () =
 
     [<Fact>]
     member _.``a category resolves by id and by name through the list it is given`` () : unit =
-        let renamedName = CategoryName "Glass from the caller"
-        let originalName = CategoryName "Glass"
+        let renamedName = EntryName "Glass from the caller"
+        let originalName = EntryName "Glass"
         let originalGlass = BuiltinCatalogue.categories () |> List.find (fun category -> category.id = CategoryIds.glass)
         let renamedGlass : MaterialCategory =
             {
@@ -271,14 +271,14 @@ type CategoryProxyTests () =
         match stub.addCategory user with
         | Error (DuplicateCategoryIdErr reason) -> Assert.Contains(string user.id.value, reason)
         | other -> Assert.Fail($"expected Error (DuplicateCategoryIdErr _), got %A{other}")
-        match stub.addCategory { minted () with name = CategoryName "   " } with
+        match stub.addCategory { minted () with name = EntryName "   " } with
         | Error (InvalidCategoryErr reason) -> Assert.False(String.IsNullOrWhiteSpace reason)
         | other -> Assert.Fail($"expected Error (InvalidCategoryErr _), got %A{other}")
 
-        match stub.updateCategory { user with name = CategoryName "Renamed user category" } with
+        match stub.updateCategory { user with name = EntryName "Renamed user category" } with
         | Ok () -> ()
         | other -> Assert.Fail($"expected Ok (), got %A{other}")
-        match stub.updateCategory { user with name = CategoryName "" } with
+        match stub.updateCategory { user with name = EntryName "" } with
         | Error (InvalidCategoryErr _) -> ()
         | other -> Assert.Fail($"expected Error (InvalidCategoryErr _), got %A{other}")
         let missing = minted ()
@@ -345,7 +345,7 @@ type CategoryProxySqliteTests () =
         let builtIn : MaterialCategory =
             {
                 id = otherCategoryId
-                name = CategoryName "Additional built-in category"
+                name = EntryName "Additional built-in category"
                 visibility = SelectableOnCreate
                 origin = BuiltInCategory
             }
@@ -362,7 +362,7 @@ type CategoryProxySqliteTests () =
 
         let renamed =
             {
-                glass with name = CategoryName "Glass renamed in SQLite"
+                glass with name = EntryName "Glass renamed in SQLite"
             }
         Assert.Equal<Result<unit, CategoryError>>(Ok (), proxy.updateCategory renamed)
         let edited = latestOf glass.id

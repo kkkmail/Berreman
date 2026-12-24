@@ -7,13 +7,11 @@ open OpticalConstructor.Domain.CatalogueFiles
 open OpticalConstructor.Domain.Lifecycle
 open OpticalConstructor.Storage.Errors
 open OpticalConstructor.Storage.LibraryDatabaseStore
-open Softellect.Sys
 
 module CategoryDatabaseStore =
 
     type CategoryProxy with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the SQLite category store (001 §C): every field is one LibraryDatabase.run over the entry-version rows")>]
         static member createInDatabase (database : LibraryDatabase) : CategoryProxy =
             let storageResult (result : Result<'Outcome, StorageError>) : Result<'Outcome, CategoryError> =
                 result |> Result.mapError (fun error -> CategoryStoreUnavailableErr error.describe)
@@ -95,12 +93,12 @@ module CategoryDatabaseStore =
                                             LibraryEntryContent.ofMaterialCategory latest.envelope.content.version latest.envelope.content.provenance category
                                             |> Result.mapError (fun error -> InvalidCategoryErr error.describe)
                                             |> Result.bind (fun content ->
-                                                let storedPayload : VersionPayload<CategoryVisibility, CategoryName> =
+                                                let storedPayload : VersionPayload<CategoryVisibility, EntryName> =
                                                     {
                                                         physics = previous.visibility
                                                         metadata = previous.name
                                                     }
-                                                let incomingPayload : VersionPayload<CategoryVisibility, CategoryName> =
+                                                let incomingPayload : VersionPayload<CategoryVisibility, EntryName> =
                                                     {
                                                         physics = category.visibility
                                                         metadata = category.name

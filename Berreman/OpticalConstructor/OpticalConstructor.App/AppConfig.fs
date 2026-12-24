@@ -126,22 +126,29 @@ module AppConfig =
 
         provider.getOrDefault key defaultValue tryParse render
 
-    [<ElevationBoundary(nameof IoBoundary, "Resolve configured data locations through the process environment at the composition root.")>]
-    let private resolveLocations (install : FolderName) (configured : DataLocations) : DataLocations =
-        let resolveFolder (folder : FolderName) : FolderName =
-            let expanded = FolderName (Environment.ExpandEnvironmentVariables folder.value)
+    type FolderName with
+
+        /// The folder with its environment variables expanded, a relative one rooted at `install` (spec 0050 S2.4).
+        member private this.resolvedUnder (install : FolderName) : FolderName =
+            let expanded = FolderName (Environment.ExpandEnvironmentVariables this.value)
             if Path.IsPathRooted expanded.value then expanded
             else install.combine expanded
 
+    type ConnectionString with
+
+        /// The connection string with its environment variables expanded (spec 0050 S2.4).
+        member private this.expanded : ConnectionString = ConnectionString (Environment.ExpandEnvironmentVariables this.value)
+
+    let private resolveLocations (install : FolderName) (configured : DataLocations) : DataLocations =
         {
-            libraryConnection = ConnectionString (Environment.ExpandEnvironmentVariables configured.libraryConnection.value)
-            backupsFolder = resolveFolder configured.backupsFolder
-            preferencesFolder = resolveFolder configured.preferencesFolder
-            kitsFolder = resolveFolder configured.kitsFolder
-            exportsFolder = resolveFolder configured.exportsFolder
-            cataloguesFolder = resolveFolder configured.cataloguesFolder
-            shippedCatalogueFolder = resolveFolder configured.shippedCatalogueFolder
-            materialSourcesFolder = resolveFolder configured.materialSourcesFolder
+            libraryConnection = configured.libraryConnection.expanded
+            backupsFolder = configured.backupsFolder.resolvedUnder install
+            preferencesFolder = configured.preferencesFolder.resolvedUnder install
+            kitsFolder = configured.kitsFolder.resolvedUnder install
+            exportsFolder = configured.exportsFolder.resolvedUnder install
+            cataloguesFolder = configured.cataloguesFolder.resolvedUnder install
+            shippedCatalogueFolder = configured.shippedCatalogueFolder.resolvedUnder install
+            materialSourcesFolder = configured.materialSourcesFolder.resolvedUnder install
         }
 
     /// Read each location, writing missing or refused values back as configured defaults (spec 0050 S2.4).

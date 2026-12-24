@@ -206,7 +206,7 @@ module MaterialsWindowTests =
     /// Rename a built-in category through the proxy (built-ins ARE renamable — no origin guard
     /// on update), failing the test on a typed rejection.
     let private renameGlass (categories : CategoryProxy) (newName : string) : unit =
-        match categories.updateCategory { id = CategoryIds.glass; name = CategoryName newName; visibility = SelectableOnCreate; origin = BuiltInCategory } with
+        match categories.updateCategory { id = CategoryIds.glass; name = EntryName newName; visibility = SelectableOnCreate; origin = BuiltInCategory } with
         | Ok () -> ()
         | Error e -> Assert.Fail($"rename failed: %A{e}")
 
@@ -466,7 +466,7 @@ module MaterialsWindowTests =
         MaterialsExportTestAppBuilder.run (fun () ->
             let stores, context = freshExportContext ()
             let categoryId = CategoryId (Guid.NewGuid())
-            let categoryName = CategoryName "Lab category"
+            let categoryName = EntryName "Lab category"
             let category = BuiltinCatalogue.userCategoryContent categoryId categoryName
             let glassId = newMaterialId ()
             let quartzId = newMaterialId ()

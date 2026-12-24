@@ -410,7 +410,7 @@ module ConstructorUiIdOfDomain =
     type ControlCaption with
 
         /// The text typed into a Category-manager row's name box, as the category's name.
-        member this.toCategoryName : CategoryName = CategoryName this.value
+        member this.toEntryName : EntryName = EntryName this.value
 
         /// The text committed in a filter box, as the query it filters by.
         member this.toTextQuery : TextQuery = TextQuery this.value
@@ -443,11 +443,6 @@ module ConstructorUiIdOfDomain =
 
         /// The category as the key of its Category-manager row (its Guid's text).
         member this.uiKey : ConstructorUiKey = ConstructorUiKey (string this.value)
-
-    type CategoryName with
-
-        /// The name as its Category-manager row shows it.
-        member this.caption : ControlCaption = ControlCaption this.value
 
     type AttributeKey with
 

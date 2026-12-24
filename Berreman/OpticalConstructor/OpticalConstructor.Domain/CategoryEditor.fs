@@ -29,7 +29,7 @@ type CategoryMsg =
     /// Set the display name of the row with the given id (an inline rename or the
     /// name of a Begin-added row). An id the working rows do not hold is an
     /// `UnknownCategoryIdErr`.
-    | SetCategoryName of categoryId : CategoryId * name : CategoryName
+    | SetCategoryName of categoryId : CategoryId * name : EntryName
     /// Drop the row with the given id from the working set (removal is projected
     /// as a `RemoveCategory` intent — the store enforces the actual block). An id
     /// the working rows do not hold is an `UnknownCategoryIdErr`.
@@ -85,7 +85,7 @@ let applyCategoryMsg
         let row =
             {
                 id = id
-                name = CategoryName ""
+                name = EntryName ""
                 visibility = SelectableOnCreate
                 origin = UserCategory
             }

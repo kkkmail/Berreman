@@ -89,10 +89,10 @@ module EntryFileJsonTests =
         { lower = WaveLength.nm lower; upper = WaveLength.nm upper }
 
     let private cauchyAxis : EpsAxisDispersion =
-        (Cauchy { a = 1.4580; b = 0.00354; c = 0.0; wavelengthUnit = Micrometer; thermoOptic = None }).toEpsAxis
+        (Cauchy { a = CoefficientValue 1.4580; b = CoefficientValue 0.00354; c = CoefficientValue 0.0; wavelengthUnit = Micrometer; thermoOptic = None }).toEpsAxis
 
     let private sellmeierAxis : EpsAxisDispersion =
-        (Sellmeier { b = [ 0.6961663; 0.4079426; 0.8974794 ]; c = [ 0.0046791; 0.0135121; 97.934 ]; wavelengthUnit = Micrometer; thermoOptic = None }).toEpsAxis
+        (Sellmeier { b = [ CoefficientValue 0.6961663; CoefficientValue 0.4079426; CoefficientValue 0.8974794 ]; c = [ CoefficientValue 0.0046791; CoefficientValue 0.0135121; CoefficientValue 97.934 ]; wavelengthUnit = Micrometer; thermoOptic = None }).toEpsAxis
 
     let private tabulatedAxis : EpsAxisDispersion =
         match TabulatedNkTable.tryCreate [| 400e-9<meter>; 550e-9<meter>; 700e-9<meter> |] [| 1.47; 1.46; 1.455 |] [| 0.002; 0.001; 0.0 |] with
@@ -100,24 +100,24 @@ module EntryFileJsonTests =
         | Error error -> failwith $"the fixture's table is refused: %A{error}"
 
     let private taucLorentzAxis : EpsAxisDispersion =
-        (TaucLorentz { epsInf = 1.15; amplitude = 122.0; resonance = 3.45; broadening = 2.54; bandGap = 1.12; wavelengthUnit = ElectronVolt; thermoOptic = None }).toEpsAxis
+        (TaucLorentz { epsInf = CoefficientValue 1.15; amplitude = CoefficientValue 122.0; resonance = CoefficientValue 3.45; broadening = CoefficientValue 2.54; bandGap = CoefficientValue 1.12; wavelengthUnit = ElectronVolt; thermoOptic = None }).toEpsAxis
 
     let private gaussianAxis : EpsAxisDispersion =
-        (GaussianOscillator { epsInf = 2.25; amplitude = 1.8; energy = 4.6; broadening = 0.75; wavelengthUnit = ElectronVolt; thermoOptic = None }).toEpsAxis
+        (GaussianOscillator { epsInf = CoefficientValue 2.25; amplitude = CoefficientValue 1.8; energy = CoefficientValue 4.6; broadening = CoefficientValue 0.75; wavelengthUnit = ElectronVolt; thermoOptic = None }).toEpsAxis
 
     let private forouhiBloomerAxis : EpsAxisDispersion =
-        (ForouhiBloomer { nInf = 1.9; a = 0.12; b = 9.2; c = 22.4; bandGap = 3.1; wavelengthUnit = ElectronVolt; thermoOptic = None }).toEpsAxis
+        (ForouhiBloomer { nInf = CoefficientValue 1.9; a = CoefficientValue 0.12; b = CoefficientValue 9.2; c = CoefficientValue 22.4; bandGap = CoefficientValue 3.1; wavelengthUnit = ElectronVolt; thermoOptic = None }).toEpsAxis
 
     let private brendelBormannAxis : EpsAxisDispersion =
         let coefficients : BrendelBormannCoefficients =
             {
-                plasmaFrequency = 9.03
-                intrabandStrength = 0.770
-                intrabandDamping = 0.050
-                strength = [ 0.054; 0.050 ]
-                resonance = [ 0.218; 2.885 ]
-                damping = [ 0.074; 0.035 ]
-                broadening = [ 0.742; 0.349 ]
+                plasmaFrequency = CoefficientValue 9.03
+                intrabandStrength = CoefficientValue 0.770
+                intrabandDamping = CoefficientValue 0.050
+                strength = [ CoefficientValue 0.054; CoefficientValue 0.050 ]
+                resonance = [ CoefficientValue 0.218; CoefficientValue 2.885 ]
+                damping = [ CoefficientValue 0.074; CoefficientValue 0.035 ]
+                broadening = [ CoefficientValue 0.742; CoefficientValue 0.349 ]
                 wavelengthUnit = ElectronVolt
                 thermoOptic = None
             }
@@ -147,7 +147,7 @@ module EntryFileJsonTests =
 
     let private gyrationFormula : DispersionFormula =
         {
-            terms = [ { lambda = 0.0; coefficients = [| 2.5e-5; -1.25e-6 |]; power = 1; multiplier = 1.0 } ]
+            terms = [ { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue 2.5e-5; CoefficientValue -1.25e-6 |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 } ]
             wavelengthScale = 1e-6<meter>
         }
 

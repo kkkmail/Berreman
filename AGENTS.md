@@ -165,7 +165,7 @@ Berreman/                              # solution root (Berreman.slnx, x64)
     OpticalConstructor.Ui.Tests       # Avalonia.Headless UI smoke/structure tests
     OpticalConstructor.Desktop.Tests  # FlaUI tests of the real app on a real desktop, by id (spec 0051 .manual/003 1.6)
 MathNetNumerics/                       # customized MathNet.Numerics built FROM SOURCE (referenced, not a NuGet)
-Elevation/                             # the ELEV gate driver and its known-findings list (not a project)
+Elevation/                             # the ELEV gate driver (not a project)
 data/                                  # the committed reference experiment kits, read-only to tests
 ```
 
@@ -334,8 +334,9 @@ etc. are single-case DUs, not raw `double`s. Match that everywhere you add code.
     representation and is marked `[<NumericCarrier("<reason>")>]`. Examples: the
     MathNet vectors and matrices and our wrappers over them, FFT buffers, sweep
     and spectrum arrays, measured series, a fit's parameter vector.
-  - A call into a third-party numeric library (MathNet, Alglib) is marked on
-    its own declaration: `[<ElevationBoundary(nameof InteropBoundary, "<reason>")>]`.
+  - A call into a third-party numeric library (MathNet, Alglib) whose signature
+    the analyzers report is marked on its own declaration:
+    `[<ElevationBoundary(nameof InteropBoundary, "<reason>")>]`.
   - A scalar with a meaning, a count, an index or a small tuple is elevated.
   - The test: a value stays a carrier's element only when wrapping it would cost
     a conversion inside a kernel loop or a copy of a large array.
@@ -399,9 +400,9 @@ Standalone elevation without `-Base` analyzes every project; ASG supplies its
 origin through `ASG_ARC_BASE_COMMIT` (spec 0050 `.manual/013`).
 **ELEV004 is excluded in the gate command,
 not in the rules**, as in STL. **The tree is ELEV-clean** (spec 0048 closed the
-cleanup): `Elevation/elevation-known-findings.json` lists no finding, so every
-finding fails the gate. **Never add an entry, never re-record the list, and never
-edit `.elevation-analyzers.json` or the analyzers to silence a finding.**
+cleanup) and every finding fails the gate: no list lets one through (STL spec
+0256 `.manual/015`). **Never add such a list, and never edit
+`.elevation-analyzers.json` or the analyzers to silence a finding.**
 
 ---
 

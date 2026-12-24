@@ -321,30 +321,30 @@ let private elementMark (m : SnapToReflectedModel) (i : SceneElementIndex) (plac
     let proj = TableScene.projectOnScene m.view
     let cScr = proj pos
     let { primaryNormal = n1; secondaryNormal = n2 } = orientedBasis placement
-    let half = markZoom.value * (placement.box.a2 / 2.0 / 1.0<meter>)
-    let along (n : Vector3) (len : float) = proj (Vector3.create (pos.x + len * n.x) (pos.y + len * n.y) (pos.z + len * n.z))
+    let half = VectorScalar (markZoom.value * (placement.box.a2 / 2.0 / 1.0<meter>))
+    let along (n : Vector3) (len : VectorScalar) = proj (Vector3.create (pos.x + len * n.x) (pos.y + len * n.y) (pos.z + len * n.z))
     let normalWidth = if selected then StrokeWidth 3.0 else StrokeWidth 2.0
     let marker =
         Ellipse.create [
-            Ellipse.left (cScr.sx - 7.0); Ellipse.top (cScr.sy - 7.0); Ellipse.width 14.0; Ellipse.height 14.0
+            Ellipse.left (cScr.sx.value - 7.0); Ellipse.top (cScr.sy.value - 7.0); Ellipse.width 14.0; Ellipse.height 14.0
             Ellipse.fill (brush (roleColor placement.catalogueKind))
             Ellipse.stroke (brush (if selected then selectedStroke else edgeColor))
             Ellipse.strokeThickness (if selected then 2.5 else 1.0)
         ] :> IView
     let normals =
-        [ line cScr (along n1 (1.8 * half)) n1Color normalWidth
-          line cScr (along n2 (-(1.3 * half))) n2Color normalWidth ]
+        [ line cScr (along n1 (VectorScalar 1.8 * half)) n1Color normalWidth
+          line cScr (along n2 (-(VectorScalar 1.3 * half))) n2Color normalWidth ]
     let faceTick =
         match placement.catalogueKind with
         | FlatMirror | CurvedMirror ->
-            let perp = (Vector3.create (-n1.y) n1.x 0.0).normalized   // the reflective face, perpendicular to N1
+            let perp = (Vector3.create (-n1.y) n1.x VectorScalar.zero).normalized   // the reflective face, perpendicular to N1
             let a = proj (Vector3.create (pos.x + half * perp.x) (pos.y + half * perp.y) pos.z)
             let b = proj (Vector3.create (pos.x - half * perp.x) (pos.y - half * perp.y) pos.z)
             [ line a b faceColor (if selected then StrokeWidth 5.0 else StrokeWidth 4.0) ]
         | _ -> []
     let label =
         TextBlock.create [
-            TextBlock.left (cScr.sx + 9.0); TextBlock.top (cScr.sy - 24.0)
+            TextBlock.left (cScr.sx.value + 9.0); TextBlock.top (cScr.sy.value - 24.0)
             TextBlock.text placement.catalogueKind.kindCode
             TextBlock.fontWeight (if selected then FontWeight.Bold else FontWeight.SemiBold)
             TextBlock.foreground (brush codeColor)

@@ -51,8 +51,8 @@ module MaterialLibrary =
 
         member this.value = let (NameFragment s) = this in s
 
-    /// The display name of a library entry: a material, or a Library sample, source, detector or
-    /// polarizer preset.
+    /// The display name of a library entry: a material, a material category (also the library JSON's `category`), or a
+    /// Library sample, source, detector or polarizer preset.
     type EntryName =
         | EntryName of string
 
@@ -66,12 +66,6 @@ module MaterialLibrary =
         | EntryDescription of string
 
         member this.value = let (EntryDescription s) = this in s
-
-    /// A material category's display name (spec 0035 step 001): also the library JSON's `category`.
-    type CategoryName =
-        | CategoryName of string
-
-        member this.value = let (CategoryName s) = this in s
 
     /// Stable category identity; create mints a new id for a user-authored category.
     /// CategoryIds names the Built-in catalogue's identities (spec 0035 step 001; spec 0050 §3.3).
@@ -98,7 +92,7 @@ module MaterialLibrary =
     type MaterialCategory =
         {
             id : CategoryId
-            name : CategoryName
+            name : EntryName
             visibility : CategoryVisibility
             origin : CategoryOrigin
         }
@@ -120,14 +114,14 @@ module MaterialLibrary =
 
         /// Resolve through the caller's live category store's listCategories, or return the id's GUID
         /// label when absent (spec 0035 step 001; spec 0050 S1.7).
-        member this.categoryName (categories : MaterialCategory list) : CategoryName =
+        member this.categoryName (categories : MaterialCategory list) : EntryName =
             match tryFindCategory categories this with
             | Some c -> c.name
-            | None -> CategoryName (string this.value)
+            | None -> EntryName (string this.value)
 
     /// Resolve a name through the caller's live category store's listCategories; unknown names return None
     /// (spec 0035 step 001; spec 0050 S1.7).
-    let tryFindCategoryByName (categories : MaterialCategory list) (name : CategoryName) : MaterialCategory option =
+    let tryFindCategoryByName (categories : MaterialCategory list) (name : EntryName) : MaterialCategory option =
         categories |> List.tryFind (fun c -> c.name = name)
 
     /// Category failures identify the refused operation, referenced entry or unavailable store

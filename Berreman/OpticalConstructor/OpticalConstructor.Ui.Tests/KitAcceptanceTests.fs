@@ -1202,7 +1202,6 @@ module KitAcceptanceTests =
             ItemLabel "CPL1", fastAxisOffsetName, BarDegrees ((MuellerReference.cplSourceAxisOffset - Angle.degree 45.0<deg>).degrees)
         ]
 
-    [<ElevationBoundary(nameof InteropBoundary, "xUnit's scalar tolerance assertion consumes doubles")>]
     let private expectReferenceValue (quantity : ControlCaption) (expected : float) (actual : float) : unit =
         try Assert.Equal(expected, actual, MuellerReference.dataMatrixTol)
         with :? Xunit.Sdk.XunitException as error ->

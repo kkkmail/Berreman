@@ -8,13 +8,11 @@ open OpticalConstructor.Domain.MaterialLibrary
 open OpticalConstructor.Domain.Placement
 open OpticalConstructor.Storage.Errors
 open OpticalConstructor.Storage.LibraryDatabaseStore
-open Softellect.Sys
 
 module SourceDatabaseStore =
 
     type SourceProxy with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the SQLite user-sources store (001 §C): every field is one LibraryDatabase.run over the entry-version rows")>]
         static member createInDatabase (database : LibraryDatabase) : SourceProxy =
             let storageResult (result : Result<'Outcome, StorageError>) : Result<'Outcome, SourceError> =
                 result |> Result.mapError (fun error -> SourceStoreUnavailableErr error.describe)

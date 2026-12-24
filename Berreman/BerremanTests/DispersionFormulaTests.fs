@@ -34,9 +34,9 @@ type DispersionFormulaTests() =
             {
                 terms =
                     [
-                        { lambda = 0.0; coefficients = [| a |]; power = 1; multiplier = 1.0 }
-                        { lambda = 0.0; coefficients = [| 0.0; 0.0; 1.0 |]; power = -1; multiplier = b }
-                        { lambda = 0.0; coefficients = [| 0.0; 0.0; 0.0; 0.0; 1.0 |]; power = -1; multiplier = c }
+                        { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue a |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 }
+                        { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue 0.0; CoefficientValue 0.0; CoefficientValue 1.0 |]; power = TermExponent -1; multiplier = CoefficientValue b }
+                        { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue 0.0; CoefficientValue 0.0; CoefficientValue 0.0; CoefficientValue 0.0; CoefficientValue 1.0 |]; power = TermExponent -1; multiplier = CoefficientValue c }
                     ]
                 wavelengthScale = 1.0e-6<meter>
             }
@@ -59,8 +59,8 @@ type DispersionFormulaTests() =
             {
                 terms =
                     [
-                        { lambda = 0.0; coefficients = [| 1.0 + b |]; power = 1; multiplier = 1.0 }
-                        { lambda = 0.0; coefficients = [| -c; 0.0; 1.0 |]; power = -1; multiplier = b * c }
+                        { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue (1.0 + b) |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 }
+                        { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue -c; CoefficientValue 0.0; CoefficientValue 1.0 |]; power = TermExponent -1; multiplier = CoefficientValue (b * c) }
                     ]
                 wavelengthScale = 1.0e-6<meter>
             }
@@ -77,7 +77,7 @@ type DispersionFormulaTests() =
         // and a positive outer power.
         let formula : DispersionFormula =
             {
-                terms = [ { lambda = 0.4; coefficients = [| 0.3; 1.2 |]; power = 2; multiplier = 2.5 } ]
+                terms = [ { lambda = CoefficientValue 0.4; coefficients = [| CoefficientValue 0.3; CoefficientValue 1.2 |]; power = TermExponent 2; multiplier = CoefficientValue 2.5 } ]
                 wavelengthScale = 1.0e-6<meter>
             }
 
@@ -100,8 +100,8 @@ type DispersionFormulaTests() =
             {
                 terms =
                     [
-                        { lambda = Complex.Zero; coefficients = [| Complex.One |]; power = 1; multiplier = Complex.One }
-                        { lambda = Complex.Zero; coefficients = [| Complex (x0Sq, 0.0); Complex (0.0, -gamma); Complex (-1.0, 0.0) |]; power = -1; multiplier = s }
+                        { lambda = Complex.Zero; coefficients = [| Complex.One |]; power = TermExponent 1; multiplier = Complex.One }
+                        { lambda = Complex.Zero; coefficients = [| Complex (x0Sq, 0.0); Complex (0.0, -gamma); Complex (-1.0, 0.0) |]; power = TermExponent -1; multiplier = s }
                     ]
                 wavelengthScale = 1.0e-6<meter>
             }

@@ -40,6 +40,11 @@ module DispersionModels =
             referenceTemperature : float<K>
         }
 
+    type UnitMagnitude with
+
+        /// A magnitude in a model's tabulation unit, as the abscissa the model's formula reads.
+        member private this.toAbscissaValue : AbscissaValue = AbscissaValue this.value
+
     type AbscissaKind with
 
         /// Classify a tabulation unit against the formula variable. The scale and the
@@ -54,26 +59,24 @@ module DispersionModels =
                 LinearInX (toMeters u (UnitMagnitude 1.0))
             | ElectronVolt | Wavenumber ->
                 let nanometer = toMeters Nanometer (UnitMagnitude 1.0)
-                ReciprocalInX { wavelengthScale = nanometer; numerator = (fromMeters u nanometer).value }
+                ReciprocalInX { wavelengthScale = nanometer; numerator = (fromMeters u nanometer).toAbscissaValue }
 
     /// Sellmeier `n² = 1 + Σ bᵢ·λ²/(λ² − cᵢ)`. The `c` terms are conventionally
     /// µm², so `wavelengthUnit` is typically `Micrometer`.
-    [<Softellect.Sys.NumericCarrier("the B and C coefficient lists of one Sellmeier formula, read by its evaluation kernel at every wavelength of a sweep (R3; as Dispersion.DispersionTerm, the term data it lowers to)")>]
     type SellmeierCoefficients =
         {
-            b : float list
-            c : float list
+            b : CoefficientValue list
+            c : CoefficientValue list
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
 
     /// Cauchy `n = a + b/λ² + c/λ⁴`.
-    [<Softellect.Sys.NumericCarrier("the A, B and C coefficients of one Cauchy formula, read by its evaluation kernel at every wavelength of a sweep (R3; as Dispersion.DispersionTerm, the term data it lowers to)")>]
     type CauchyCoefficients =
         {
-            a : float
-            b : float
-            c : float
+            a : CoefficientValue
+            b : CoefficientValue
+            c : CoefficientValue
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
@@ -81,38 +84,35 @@ module DispersionModels =
     /// Drude–Lorentz oscillators `ε = εInf + Σ sⱼ/(rⱼ² − E² − i·dⱼ·E)`, with the
     /// abscissa E in the record's unit (oscillator models are conventionally in eV,
     /// so `wavelengthUnit` is typically `ElectronVolt`).
-    [<Softellect.Sys.NumericCarrier("the eps-infinity and the per-oscillator strength, resonance and damping lists of one Lorentz formula, read by its evaluation kernel at every wavelength of a sweep (R3; as Dispersion.DispersionTerm, the term data it lowers to)")>]
     type LorentzCoefficients =
         {
-            epsInf : float
-            strength : float list
-            resonance : float list
-            damping : float list
+            epsInf : CoefficientValue
+            strength : CoefficientValue list
+            resonance : CoefficientValue list
+            damping : CoefficientValue list
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
 
     /// Drude free-carrier `ε = εInf − ωp²/(E² + i·γ·E)`.
-    [<Softellect.Sys.NumericCarrier("the eps-infinity, plasma and damping frequencies of one Drude formula, read by its evaluation kernel at every wavelength of a sweep (R3; as Dispersion.DispersionTerm, the term data it lowers to)")>]
     type DrudeCoefficients =
         {
-            epsInf : float
-            plasmaFrequency : float
-            dampingFrequency : float
+            epsInf : CoefficientValue
+            plasmaFrequency : CoefficientValue
+            dampingFrequency : CoefficientValue
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
 
     /// Tauc–Lorentz: `ε₂(E)` above the band gap, `ε₁ = εInf` (the full
     /// Kramers–Kronig `ε₁` integral is out of scope — minimum implementation, §0).
-    [<Softellect.Sys.NumericCarrier("the five coefficients of one Tauc-Lorentz formula, read by its evaluation kernel at every wavelength of a sweep (R3; as Dispersion.DispersionTerm)")>]
     type TaucLorentzCoefficients =
         {
-            epsInf : float
-            amplitude : float
-            resonance : float
-            broadening : float
-            bandGap : float
+            epsInf : CoefficientValue
+            amplitude : CoefficientValue
+            resonance : CoefficientValue
+            broadening : CoefficientValue
+            bandGap : CoefficientValue
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
@@ -129,13 +129,12 @@ module DispersionModels =
             }
 
     /// Gaussian oscillator: `ε₂(E) = A·exp(−((E − E₀)/σ)²)`, `ε₁ = εInf`.
-    [<Softellect.Sys.NumericCarrier("the four coefficients of one Gaussian-oscillator formula, read by its evaluation kernel at every wavelength of a sweep (R3; as Dispersion.DispersionTerm)")>]
     type GaussianOscillatorCoefficients =
         {
-            epsInf : float
-            amplitude : float
-            energy : float
-            broadening : float
+            epsInf : CoefficientValue
+            amplitude : CoefficientValue
+            energy : CoefficientValue
+            broadening : CoefficientValue
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
@@ -159,14 +158,13 @@ module DispersionModels =
     /// `C₀ = (a/Q)·((bandGap² + c)·b/2 − 2·bandGap·c)`. The abscissa E is photon
     /// energy, so `wavelengthUnit` is conventionally `ElectronVolt` (a, b in eV;
     /// c in eV²).
-    [<Softellect.Sys.NumericCarrier("the five coefficients of one Forouhi-Bloomer formula, read by its evaluation kernel at every wavelength of a sweep (R3; as Dispersion.DispersionTerm)")>]
     type ForouhiBloomerCoefficients =
         {
-            nInf : float
-            a : float
-            b : float
-            c : float
-            bandGap : float
+            nInf : CoefficientValue
+            a : CoefficientValue
+            b : CoefficientValue
+            c : CoefficientValue
+            bandGap : CoefficientValue
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
@@ -191,16 +189,15 @@ module DispersionModels =
     /// The four per-oscillator lists (strength fⱼ, resonance ωⱼ, damping Γⱼ,
     /// broadening σⱼ) run in step; the published model carries no ε∞ — the
     /// constant term is 1. Oscillator models are conventionally in eV.
-    [<Softellect.Sys.NumericCarrier("the intraband coefficients and the per-oscillator lists of one Brendel-Bormann formula, read by its evaluation kernel (the Faddeeva series) at every wavelength of a sweep (R3; as Dispersion.DispersionTerm)")>]
     type BrendelBormannCoefficients =
         {
-            plasmaFrequency : float
-            intrabandStrength : float
-            intrabandDamping : float
-            strength : float list
-            resonance : float list
-            damping : float list
-            broadening : float list
+            plasmaFrequency : CoefficientValue
+            intrabandStrength : CoefficientValue
+            intrabandDamping : CoefficientValue
+            strength : CoefficientValue list
+            resonance : CoefficientValue list
+            damping : CoefficientValue list
+            broadening : CoefficientValue list
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
@@ -220,11 +217,10 @@ module DispersionModels =
 
     /// Constant complex index `n + ik` (no dispersion). Emitted as `EpsWithoutDisp`
     /// by `toOpticalProperties` so a non-dispersive entry incurs no closure overhead.
-    [<Softellect.Sys.NumericCarrier("the n and k of one constant complex index, the numbers its evaluation returns at every wavelength of a sweep (R3; as Dispersion.DispersionTerm, the term data it lowers to)")>]
     type ConstantNKCoefficients =
         {
-            n : float
-            k : float
+            n : CoefficientValue
+            k : CoefficientValue
             wavelengthUnit : UnitOfMeasure
             thermoOptic : ThermoOptic option
         }
@@ -299,12 +295,6 @@ module DispersionModels =
 
         member this.value = let (CoefficientUnit u) = this in u
 
-    /// One coefficient's value, as the editor shows and edits it.
-    type CoefficientValue =
-        | CoefficientValue of float
-
-        member this.value = let (CoefficientValue v) = this in v
-
     /// One editable scalar coefficient of a dispersion model (spec 0033 gap G7 —
     /// the parameter-entry surface the editor lacked). `update` rebuilds the WHOLE
     /// model with this one coefficient replaced, so the editor can dispatch it
@@ -360,6 +350,16 @@ module DispersionModels =
             | ExtinctionSlot -> "k"
             | PermittivitySlot -> "eps"
 
+    type TermExponent with
+
+        /// The power as the editor shows it, in a coefficient's box.
+        member private this.shown : CoefficientValue = CoefficientValue (float this.value)
+
+    type CoefficientValue with
+
+        /// The integer power nearest to what was typed into a power's box.
+        member private this.nearestExponent : TermExponent = TermExponent (int (round this.value))
+
     // -- the raw SumOfTerms escape hatch, editable per term (spec 0033 comment 009).
     // Each DispersionTerm is m·(Σ cₖ·(λ−λ₀)^k)^power; every scalar is exposed. λ₀ is a
     // wavelength offset (nm — the segment's reduced abscissa), the rest are raw.
@@ -372,14 +372,14 @@ module DispersionModels =
         |> List.map (fun (j, t) ->
             let onTerm (g : DispersionTerm -> DispersionTerm) = rebuild { f with terms = j.updateIn g f.terms }
             [
-                p (ModelParameterKey $"{prefix}t{j.value}mul") (ModelParameterLabel $"{prefix} t{j.number} mult") None (CoefficientValue t.multiplier) (fun v -> onTerm (fun t -> { t with multiplier = v.value }))
-                p (ModelParameterKey $"{prefix}t{j.value}lam") (ModelParameterLabel $"{prefix} t{j.number} λ0") nanometer (CoefficientValue t.lambda) (fun v -> onTerm (fun t -> { t with lambda = v.value }))
-                p (ModelParameterKey $"{prefix}t{j.value}pow") (ModelParameterLabel $"{prefix} t{j.number} power") None (CoefficientValue (float t.power)) (fun v -> onTerm (fun t -> { t with power = int (round v.value) }))
+                p (ModelParameterKey $"{prefix}t{j.value}mul") (ModelParameterLabel $"{prefix} t{j.number} mult") None t.multiplier (fun v -> onTerm (fun t -> { t with multiplier = v }))
+                p (ModelParameterKey $"{prefix}t{j.value}lam") (ModelParameterLabel $"{prefix} t{j.number} λ0") nanometer t.lambda (fun v -> onTerm (fun t -> { t with lambda = v }))
+                p (ModelParameterKey $"{prefix}t{j.value}pow") (ModelParameterLabel $"{prefix} t{j.number} power") None t.power.shown (fun v -> onTerm (fun t -> { t with power = v.nearestExponent }))
             ]
             @ (DispersionEntryIndex.indexed (Array.toList t.coefficients)
                |> List.map (fun (k, ck) ->
-                   p (ModelParameterKey $"{prefix}t{j.value}c{k.value}") (ModelParameterLabel $"{prefix} t{j.number} c{k.value}") None (CoefficientValue ck) (fun v ->
-                       onTerm (fun t -> { t with coefficients = k.updateInArray (fun _ -> v.value) t.coefficients })))))
+                   p (ModelParameterKey $"{prefix}t{j.value}c{k.value}") (ModelParameterLabel $"{prefix} t{j.number} c{k.value}") None ck (fun v ->
+                       onTerm (fun t -> { t with coefficients = k.updateInArray (fun _ -> v) t.coefficients })))))
         |> List.concat
 
     let private complexFormulaParams (slot : TermFormulaSlot) (f : ComplexDispersionFormula) (rebuild : ComplexDispersionFormula -> DispersionModel) : ModelParameter list =
@@ -393,7 +393,7 @@ module DispersionModels =
                 p (ModelParameterKey $"{prefix}t{j.value}mulR") (ModelParameterLabel $"{prefix} t{j.number} mult re") None (CoefficientValue t.multiplier.Real) (fun v -> onTerm (fun t -> { t with multiplier = Complex.create v.value t.multiplier.Imaginary }))
                 p (ModelParameterKey $"{prefix}t{j.value}mulI") (ModelParameterLabel $"{prefix} t{j.number} mult im") None (CoefficientValue t.multiplier.Imaginary) (fun v -> onTerm (fun t -> { t with multiplier = Complex.create t.multiplier.Real v.value }))
                 p (ModelParameterKey $"{prefix}t{j.value}lamR") (ModelParameterLabel $"{prefix} t{j.number} λ0 re") nanometer (CoefficientValue t.lambda.Real) (fun v -> onTerm (fun t -> { t with lambda = Complex.create v.value t.lambda.Imaginary }))
-                p (ModelParameterKey $"{prefix}t{j.value}pow") (ModelParameterLabel $"{prefix} t{j.number} power") None (CoefficientValue (float t.power)) (fun v -> onTerm (fun t -> { t with power = int (round v.value) }))
+                p (ModelParameterKey $"{prefix}t{j.value}pow") (ModelParameterLabel $"{prefix} t{j.number} power") None t.power.shown (fun v -> onTerm (fun t -> { t with power = v.nearestExponent }))
             ]
             @ (DispersionEntryIndex.indexed (Array.toList t.coefficients)
                |> List.map (fun (k, ck) ->
@@ -416,10 +416,10 @@ module DispersionModels =
         /// transcendental law or a published law it exposes none.
         member this.parameters : ModelParameter list =
             let p = ModelParameter.create
-            let listParams (name : string) (label : string) (unitOpt : CoefficientUnit option) (xs : float list) (rebuild : float list -> DispersionModel) : ModelParameter list =
+            let listParams (name : string) (label : string) (unitOpt : CoefficientUnit option) (xs : CoefficientValue list) (rebuild : CoefficientValue list -> DispersionModel) : ModelParameter list =
                 DispersionEntryIndex.indexed xs
                 |> List.map (fun (i, x) ->
-                    p (ModelParameterKey $"{name}{i.value}") (ModelParameterLabel $"{label}{i.number}") unitOpt (CoefficientValue x) (fun v -> rebuild (i.updateIn (fun _ -> v.value) xs)))
+                    p (ModelParameterKey $"{name}{i.value}") (ModelParameterLabel $"{label}{i.number}") unitOpt x (fun v -> rebuild (i.updateIn (fun _ -> v) xs)))
             // The model's abscissa unit and its length-power derivatives (spec 0033
             // comment 009): dimensioned parameters read in these.
             let abbreviation = this.wavelengthUnit.abbreviation
@@ -429,57 +429,57 @@ module DispersionModels =
             match this with
             | ConstantNK c ->
                 [
-                    p (ModelParameterKey "n") (ModelParameterLabel "n") None (CoefficientValue c.n) (fun v -> ConstantNK { c with n = v.value })
-                    p (ModelParameterKey "k") (ModelParameterLabel "k") None (CoefficientValue c.k) (fun v -> ConstantNK { c with k = v.value })
+                    p (ModelParameterKey "n") (ModelParameterLabel "n") None c.n (fun v -> ConstantNK { c with n = v })
+                    p (ModelParameterKey "k") (ModelParameterLabel "k") None c.k (fun v -> ConstantNK { c with k = v })
                 ]
             | Cauchy c ->
                 [
-                    p (ModelParameterKey "a") (ModelParameterLabel "A") None (CoefficientValue c.a) (fun v -> Cauchy { c with a = v.value })
-                    p (ModelParameterKey "b") (ModelParameterLabel "B") un2 (CoefficientValue c.b) (fun v -> Cauchy { c with b = v.value })
-                    p (ModelParameterKey "c") (ModelParameterLabel "C") un4 (CoefficientValue c.c) (fun v -> Cauchy { c with c = v.value })
+                    p (ModelParameterKey "a") (ModelParameterLabel "A") None c.a (fun v -> Cauchy { c with a = v })
+                    p (ModelParameterKey "b") (ModelParameterLabel "B") un2 c.b (fun v -> Cauchy { c with b = v })
+                    p (ModelParameterKey "c") (ModelParameterLabel "C") un4 c.c (fun v -> Cauchy { c with c = v })
                 ]
             | Sellmeier c ->
                 listParams "b" "B" None c.b (fun xs -> Sellmeier { c with b = xs })
                 @ listParams "c" "C" un2 c.c (fun xs -> Sellmeier { c with c = xs })
             | Lorentz c ->
-                [ p (ModelParameterKey "epsInf") (ModelParameterLabel "eInf") None (CoefficientValue c.epsInf) (fun v -> Lorentz { c with epsInf = v.value }) ]
+                [ p (ModelParameterKey "epsInf") (ModelParameterLabel "eInf") None c.epsInf (fun v -> Lorentz { c with epsInf = v }) ]
                 @ listParams "s" "s" None c.strength (fun xs -> Lorentz { c with strength = xs })
                 @ listParams "r" "E" un c.resonance (fun xs -> Lorentz { c with resonance = xs })
                 @ listParams "d" "G" un c.damping (fun xs -> Lorentz { c with damping = xs })
             | Drude c ->
                 [
-                    p (ModelParameterKey "epsInf") (ModelParameterLabel "eInf") None (CoefficientValue c.epsInf) (fun v -> Drude { c with epsInf = v.value })
-                    p (ModelParameterKey "wp") (ModelParameterLabel "wp") un (CoefficientValue c.plasmaFrequency) (fun v -> Drude { c with plasmaFrequency = v.value })
-                    p (ModelParameterKey "gamma") (ModelParameterLabel "gamma") un (CoefficientValue c.dampingFrequency) (fun v -> Drude { c with dampingFrequency = v.value })
+                    p (ModelParameterKey "epsInf") (ModelParameterLabel "eInf") None c.epsInf (fun v -> Drude { c with epsInf = v })
+                    p (ModelParameterKey "wp") (ModelParameterLabel "wp") un c.plasmaFrequency (fun v -> Drude { c with plasmaFrequency = v })
+                    p (ModelParameterKey "gamma") (ModelParameterLabel "gamma") un c.dampingFrequency (fun v -> Drude { c with dampingFrequency = v })
                 ]
             | TaucLorentz c ->
                 [
-                    p (ModelParameterKey "epsInf") (ModelParameterLabel "eInf") None (CoefficientValue c.epsInf) (fun v -> TaucLorentz { c with epsInf = v.value })
-                    p (ModelParameterKey "amp") (ModelParameterLabel "A") un (CoefficientValue c.amplitude) (fun v -> TaucLorentz { c with amplitude = v.value })
-                    p (ModelParameterKey "res") (ModelParameterLabel "E0") un (CoefficientValue c.resonance) (fun v -> TaucLorentz { c with resonance = v.value })
-                    p (ModelParameterKey "br") (ModelParameterLabel "C") un (CoefficientValue c.broadening) (fun v -> TaucLorentz { c with broadening = v.value })
-                    p (ModelParameterKey "eg") (ModelParameterLabel "Eg") un (CoefficientValue c.bandGap) (fun v -> TaucLorentz { c with bandGap = v.value })
+                    p (ModelParameterKey "epsInf") (ModelParameterLabel "eInf") None c.epsInf (fun v -> TaucLorentz { c with epsInf = v })
+                    p (ModelParameterKey "amp") (ModelParameterLabel "A") un c.amplitude (fun v -> TaucLorentz { c with amplitude = v })
+                    p (ModelParameterKey "res") (ModelParameterLabel "E0") un c.resonance (fun v -> TaucLorentz { c with resonance = v })
+                    p (ModelParameterKey "br") (ModelParameterLabel "C") un c.broadening (fun v -> TaucLorentz { c with broadening = v })
+                    p (ModelParameterKey "eg") (ModelParameterLabel "Eg") un c.bandGap (fun v -> TaucLorentz { c with bandGap = v })
                 ]
             | GaussianOscillator c ->
                 [
-                    p (ModelParameterKey "epsInf") (ModelParameterLabel "eInf") None (CoefficientValue c.epsInf) (fun v -> GaussianOscillator { c with epsInf = v.value })
-                    p (ModelParameterKey "amp") (ModelParameterLabel "A") None (CoefficientValue c.amplitude) (fun v -> GaussianOscillator { c with amplitude = v.value })
-                    p (ModelParameterKey "en") (ModelParameterLabel "E0") un (CoefficientValue c.energy) (fun v -> GaussianOscillator { c with energy = v.value })
-                    p (ModelParameterKey "br") (ModelParameterLabel "sigma") un (CoefficientValue c.broadening) (fun v -> GaussianOscillator { c with broadening = v.value })
+                    p (ModelParameterKey "epsInf") (ModelParameterLabel "eInf") None c.epsInf (fun v -> GaussianOscillator { c with epsInf = v })
+                    p (ModelParameterKey "amp") (ModelParameterLabel "A") None c.amplitude (fun v -> GaussianOscillator { c with amplitude = v })
+                    p (ModelParameterKey "en") (ModelParameterLabel "E0") un c.energy (fun v -> GaussianOscillator { c with energy = v })
+                    p (ModelParameterKey "br") (ModelParameterLabel "sigma") un c.broadening (fun v -> GaussianOscillator { c with broadening = v })
                 ]
             | ForouhiBloomer c ->
                 [
-                    p (ModelParameterKey "nInf") (ModelParameterLabel "nInf") None (CoefficientValue c.nInf) (fun v -> ForouhiBloomer { c with nInf = v.value })
-                    p (ModelParameterKey "a") (ModelParameterLabel "A") None (CoefficientValue c.a) (fun v -> ForouhiBloomer { c with a = v.value })
-                    p (ModelParameterKey "b") (ModelParameterLabel "B") un (CoefficientValue c.b) (fun v -> ForouhiBloomer { c with b = v.value })
-                    p (ModelParameterKey "c") (ModelParameterLabel "C") un2 (CoefficientValue c.c) (fun v -> ForouhiBloomer { c with c = v.value })
-                    p (ModelParameterKey "eg") (ModelParameterLabel "Eg") un (CoefficientValue c.bandGap) (fun v -> ForouhiBloomer { c with bandGap = v.value })
+                    p (ModelParameterKey "nInf") (ModelParameterLabel "nInf") None c.nInf (fun v -> ForouhiBloomer { c with nInf = v })
+                    p (ModelParameterKey "a") (ModelParameterLabel "A") None c.a (fun v -> ForouhiBloomer { c with a = v })
+                    p (ModelParameterKey "b") (ModelParameterLabel "B") un c.b (fun v -> ForouhiBloomer { c with b = v })
+                    p (ModelParameterKey "c") (ModelParameterLabel "C") un2 c.c (fun v -> ForouhiBloomer { c with c = v })
+                    p (ModelParameterKey "eg") (ModelParameterLabel "Eg") un c.bandGap (fun v -> ForouhiBloomer { c with bandGap = v })
                 ]
             | BrendelBormann c ->
                 [
-                    p (ModelParameterKey "wp") (ModelParameterLabel "wp") un (CoefficientValue c.plasmaFrequency) (fun v -> BrendelBormann { c with plasmaFrequency = v.value })
-                    p (ModelParameterKey "f0") (ModelParameterLabel "f0") None (CoefficientValue c.intrabandStrength) (fun v -> BrendelBormann { c with intrabandStrength = v.value })
-                    p (ModelParameterKey "g0") (ModelParameterLabel "G0") un (CoefficientValue c.intrabandDamping) (fun v -> BrendelBormann { c with intrabandDamping = v.value })
+                    p (ModelParameterKey "wp") (ModelParameterLabel "wp") un c.plasmaFrequency (fun v -> BrendelBormann { c with plasmaFrequency = v })
+                    p (ModelParameterKey "f0") (ModelParameterLabel "f0") None c.intrabandStrength (fun v -> BrendelBormann { c with intrabandStrength = v })
+                    p (ModelParameterKey "g0") (ModelParameterLabel "G0") un c.intrabandDamping (fun v -> BrendelBormann { c with intrabandDamping = v })
                 ]
                 @ listParams "f" "f" None c.strength (fun xs -> BrendelBormann { c with strength = xs })
                 @ listParams "w" "w" un c.resonance (fun xs -> BrendelBormann { c with resonance = xs })
@@ -514,18 +514,23 @@ module DispersionModels =
         match model with
         | Sellmeier c ->
             let lam2 = x * x
-            let s = List.map2 (fun b ci -> b * lam2 / (lam2 - ci)) c.b c.c |> List.sum
+            let s = List.map2 (fun (b : CoefficientValue) (ci : CoefficientValue) -> b.value * lam2 / (lam2 - ci.value)) c.b c.c |> List.sum
             Complex.create (sqrt (1.0 + s)) 0.0
         | Cauchy c ->
-            let n = c.a + c.b / (x * x) + c.c / (x * x * x * x)
+            let n = c.a.value + c.b.value / (x * x) + c.c.value / (x * x * x * x)
             Complex.create n 0.0
         | Lorentz c ->
             let eps =
-                List.map3 (fun s r d -> Complex(s, 0.0) / Complex(r * r - x * x, -d * x)) c.strength c.resonance c.damping
-                |> List.fold (+) (Complex(c.epsInf, 0.0))
+                List.map3
+                    (fun (s : CoefficientValue) (r : CoefficientValue) (d : CoefficientValue) ->
+                        Complex(s.value, 0.0) / Complex(r.value * r.value - x * x, -d.value * x))
+                    c.strength
+                    c.resonance
+                    c.damping
+                |> List.fold (+) (Complex(c.epsInf.value, 0.0))
             Complex.Sqrt eps
         | Drude c ->
-            let eps = Complex(c.epsInf, 0.0) - Complex(c.plasmaFrequency * c.plasmaFrequency, 0.0) / Complex(x * x, c.dampingFrequency * x)
+            let eps = Complex(c.epsInf.value, 0.0) - Complex(c.plasmaFrequency.value * c.plasmaFrequency.value, 0.0) / Complex(x * x, c.dampingFrequency.value * x)
             Complex.Sqrt eps
         | TaucLorentz c ->
             let (ComplexRefractionIndex n) = c.toTaucLorentzLaw.complexIndex w
@@ -540,7 +545,7 @@ module DispersionModels =
             let (ComplexRefractionIndex n) = c.toBrendelBormannLaw.complexIndex w
             n
         | ConstantNK c ->
-            Complex.create c.n c.k
+            Complex.create c.n.value c.k.value
         | SumOfTerms axis ->
             // Raw term data evaluates through its own complexIndex; each formula
             // carries its own wavelengthScale, so the reduced x above is unused.
@@ -590,19 +595,19 @@ module DispersionModels =
 
         /// A complex constant term c·x⁰.
         static member private constant (c : Complex) : ComplexDispersionTerm =
-            { lambda = Complex.Zero; coefficients = [| c |]; power = 1; multiplier = Complex.One }
+            { lambda = Complex.Zero; coefficients = [| c |]; power = TermExponent 1; multiplier = Complex.One }
 
         /// A complex polynomial term m·(c₀ + c₁·x + …).
         static member private polynomial (m : Complex) (coefficients : Complex array) : ComplexDispersionTerm =
-            { lambda = Complex.Zero; coefficients = coefficients; power = 1; multiplier = m }
+            { lambda = Complex.Zero; coefficients = coefficients; power = TermExponent 1; multiplier = m }
 
         /// A complex inverse term m·(c₀ + c₁·x + …)⁻¹.
         static member private inverse (m : Complex) (coefficients : Complex array) : ComplexDispersionTerm =
-            { lambda = Complex.Zero; coefficients = coefficients; power = -1; multiplier = m }
+            { lambda = Complex.Zero; coefficients = coefficients; power = TermExponent -1; multiplier = m }
 
         /// A complex inverse-square term m·(c₀ + c₁·x + …)⁻².
         static member private inverseSquare (m : Complex) (coefficients : Complex array) : ComplexDispersionTerm =
-            { lambda = Complex.Zero; coefficients = coefficients; power = -2; multiplier = m }
+            { lambda = Complex.Zero; coefficients = coefficients; power = TermExponent -2; multiplier = m }
 
     /// Exact terms for s·x²/(c₀ + c₁·x + c₂·x²) — the shape every
     /// reciprocal-abscissa oscillator reduces to (abscissa = k/x multiplies the
@@ -666,11 +671,11 @@ module DispersionModels =
         /// (§D.12).
         member this.toEpsAxis : EpsAxisDispersion =
             // A real constant term c·x⁰.
-            let realConstant (c : double) : DispersionTerm =
-                { lambda = 0.0; coefficients = [| c |]; power = 1; multiplier = 1.0 }
+            let realConstant (c : CoefficientValue) : DispersionTerm =
+                { lambda = CoefficientValue 0.0; coefficients = [| c |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 }
             // A real inverse-power term m·x^(−n): the monomial xⁿ raised to power −1.
-            let realInversePower (m : double) (n : int) : DispersionTerm =
-                { lambda = 0.0; coefficients = Array.init (n + 1) (fun i -> if i = n then 1.0 else 0.0); power = -1; multiplier = m }
+            let realInversePower (m : CoefficientValue) (n : int) : DispersionTerm =
+                { lambda = CoefficientValue 0.0; coefficients = Array.init (n + 1) (fun i -> CoefficientValue (if i = n then 1.0 else 0.0)); power = TermExponent -1; multiplier = m }
             match this with
             | SumOfTerms axis -> axis
             | ConstantNK c ->
@@ -694,52 +699,71 @@ module DispersionModels =
                         }
                 | ReciprocalInX reciprocal ->
                     // abscissa = k/x: n = A + (B/k²)·x² + (C/k⁴)·x⁴ — a plain polynomial.
-                    let k = reciprocal.numerator
+                    let k = reciprocal.numerator.value
                     RealNK
                         {
-                            nFormula = { terms = [ { lambda = 0.0; coefficients = [| c.a; 0.0; c.b / (k * k); 0.0; c.c / (k * k * k * k) |]; power = 1; multiplier = 1.0 } ]; wavelengthScale = reciprocal.wavelengthScale }
+                            nFormula =
+                                {
+                                    terms =
+                                        [
+                                            {
+                                                lambda = CoefficientValue 0.0
+                                                coefficients =
+                                                    [|
+                                                        c.a
+                                                        CoefficientValue 0.0
+                                                        CoefficientValue (c.b.value / (k * k))
+                                                        CoefficientValue 0.0
+                                                        CoefficientValue (c.c.value / (k * k * k * k))
+                                                    |]
+                                                power = TermExponent 1
+                                                multiplier = CoefficientValue 1.0
+                                            }
+                                        ]
+                                    wavelengthScale = reciprocal.wavelengthScale
+                                }
                             kFormula = zeroFormula reciprocal.wavelengthScale
                         }
             | Sellmeier c ->
                 match AbscissaKind.ofUnit c.wavelengthUnit with
                 | LinearInX scale ->
                     // Bᵢ·x²/(x²−cᵢ) = Bᵢ + Bᵢ·cᵢ/(x²−cᵢ): ε = (1 + ΣBᵢ) + Σ inverse terms.
-                    let constant = ComplexDispersionTerm.constant (Complex (1.0 + List.sum c.b, 0.0))
-                    let oscillator (b : double) (ci : double) : ComplexDispersionTerm =
-                        ComplexDispersionTerm.inverse (Complex (b * ci, 0.0)) [| Complex (-ci, 0.0); Complex.Zero; Complex.One |]
+                    let constant = ComplexDispersionTerm.constant (Complex (1.0 + List.sumBy (fun (b : CoefficientValue) -> b.value) c.b, 0.0))
+                    let oscillator (b : CoefficientValue) (ci : CoefficientValue) : ComplexDispersionTerm =
+                        ComplexDispersionTerm.inverse (Complex (b.value * ci.value, 0.0)) [| Complex (-ci.value, 0.0); Complex.Zero; Complex.One |]
                     ComplexEps { terms = constant :: List.map2 oscillator c.b c.c; wavelengthScale = scale }
                 | ReciprocalInX reciprocal ->
                     // abscissa = k/x: Bᵢ·a²/(a²−cᵢ) = Bᵢ·k²/(k² − cᵢ·x²) — one inverse term each.
-                    let k = reciprocal.numerator
-                    let oscillator (b : double) (ci : double) : ComplexDispersionTerm =
-                        ComplexDispersionTerm.inverse (Complex (b * k * k, 0.0)) [| Complex (k * k, 0.0); Complex.Zero; Complex (-ci, 0.0) |]
+                    let k = reciprocal.numerator.value
+                    let oscillator (b : CoefficientValue) (ci : CoefficientValue) : ComplexDispersionTerm =
+                        ComplexDispersionTerm.inverse (Complex (b.value * k * k, 0.0)) [| Complex (k * k, 0.0); Complex.Zero; Complex (-ci.value, 0.0) |]
                     ComplexEps { terms = ComplexDispersionTerm.constant Complex.One :: List.map2 oscillator c.b c.c; wavelengthScale = reciprocal.wavelengthScale }
             | Lorentz c ->
-                let constant = ComplexDispersionTerm.constant (Complex (c.epsInf, 0.0))
+                let constant = ComplexDispersionTerm.constant (Complex (c.epsInf.value, 0.0))
                 match AbscissaKind.ofUnit c.wavelengthUnit with
                 | LinearInX scale ->
                     // ε = ε∞ + Σ sⱼ/(rⱼ² − x² − i·dⱼ·x): one literal inverse term per oscillator.
-                    let oscillator (s : double) (r : double) (d : double) : ComplexDispersionTerm =
-                        ComplexDispersionTerm.inverse (Complex (s, 0.0)) [| Complex (r * r, 0.0); Complex (0.0, -d); Complex (-1.0, 0.0) |]
+                    let oscillator (s : CoefficientValue) (r : CoefficientValue) (d : CoefficientValue) : ComplexDispersionTerm =
+                        ComplexDispersionTerm.inverse (Complex (s.value, 0.0)) [| Complex (r.value * r.value, 0.0); Complex (0.0, -d.value); Complex (-1.0, 0.0) |]
                     ComplexEps { terms = constant :: List.map3 oscillator c.strength c.resonance c.damping; wavelengthScale = scale }
                 | ReciprocalInX reciprocal ->
                     // abscissa = k/x: sⱼ/(rⱼ² − a² − i·dⱼ·a) = sⱼ·x²/(rⱼ²·x² − i·dⱼ·k·x − k²).
-                    let k = reciprocal.numerator
-                    let oscillator (s : double) (r : double) (d : double) : ComplexDispersionTerm list =
-                        rationalXSquaredTerms (Complex (s, 0.0)) (Complex (-k * k, 0.0)) (Complex (0.0, -d * k)) (Complex (r * r, 0.0))
+                    let k = reciprocal.numerator.value
+                    let oscillator (s : CoefficientValue) (r : CoefficientValue) (d : CoefficientValue) : ComplexDispersionTerm list =
+                        rationalXSquaredTerms (Complex (s.value, 0.0)) (Complex (-k * k, 0.0)) (Complex (0.0, -d.value * k)) (Complex (r.value * r.value, 0.0))
                     ComplexEps { terms = constant :: (List.map3 oscillator c.strength c.resonance c.damping |> List.concat); wavelengthScale = reciprocal.wavelengthScale }
             | Drude c ->
-                let constant = ComplexDispersionTerm.constant (Complex (c.epsInf, 0.0))
-                let negPlasmaSq = Complex (-c.plasmaFrequency * c.plasmaFrequency, 0.0)
+                let constant = ComplexDispersionTerm.constant (Complex (c.epsInf.value, 0.0))
+                let negPlasmaSq = Complex (-c.plasmaFrequency.value * c.plasmaFrequency.value, 0.0)
                 match AbscissaKind.ofUnit c.wavelengthUnit with
                 | LinearInX scale ->
                     // ε = ε∞ − ωp²/(x² + i·γ·x).
-                    let free = ComplexDispersionTerm.inverse negPlasmaSq [| Complex.Zero; Complex (0.0, c.dampingFrequency); Complex.One |]
+                    let free = ComplexDispersionTerm.inverse negPlasmaSq [| Complex.Zero; Complex (0.0, c.dampingFrequency.value); Complex.One |]
                     ComplexEps { terms = [ constant; free ]; wavelengthScale = scale }
                 | ReciprocalInX reciprocal ->
                     // abscissa = k/x: −ωp²/(a² + i·γ·a) = −ωp²·x²/(k² + i·γ·k·x).
-                    let k = reciprocal.numerator
-                    let free = rationalXSquaredTerms negPlasmaSq (Complex (k * k, 0.0)) (Complex (0.0, c.dampingFrequency * k)) Complex.Zero
+                    let k = reciprocal.numerator.value
+                    let free = rationalXSquaredTerms negPlasmaSq (Complex (k * k, 0.0)) (Complex (0.0, c.dampingFrequency.value * k)) Complex.Zero
                     ComplexEps { terms = constant :: free; wavelengthScale = reciprocal.wavelengthScale }
             | TaucLorentz c -> TaucLorentzAxis c.toTaucLorentzLaw
             | GaussianOscillator c -> GaussianOscillatorAxis c.toGaussianOscillatorLaw
@@ -777,7 +801,7 @@ module DispersionModels =
         member this.toEpsValue : EpsWithDispValue =
             match this with
             | ConstantNK c ->
-                Complex.create c.n c.k |> ComplexRefractionIndex |> IsotropicAbsorbing |> EpsWithoutDispValue
+                Complex.create c.n.value c.k.value |> ComplexRefractionIndex |> IsotropicAbsorbing |> EpsWithoutDispValue
             | _ ->
                 EpsWithDispValue (IsotropicDispersive [ { wavelengthInterval = nominalInterval; dispersion = this.toEpsAxis } ])
 

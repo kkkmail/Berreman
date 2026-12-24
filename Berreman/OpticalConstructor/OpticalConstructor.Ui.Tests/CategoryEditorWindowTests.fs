@@ -98,7 +98,7 @@ module CategoryEditorWindowTests =
         | None -> ""
 
     let private userCategory (id : CategoryId) (name : string) : MaterialCategory =
-        { id = id; name = CategoryName name; visibility = SelectableOnCreate; origin = UserCategory }
+        { id = id; name = EntryName name; visibility = SelectableOnCreate; origin = UserCategory }
 
     // ============================ pure control contract ============================
 
@@ -136,7 +136,7 @@ module CategoryEditorWindowTests =
         let calls, proxy = stubProxy (BuiltinCatalogue.categories ()) Set.empty
         let staged = (contextOver proxy).initCategoryEditor |> updateCategoryEditor BeginAdd
         let newId = (List.last staged.editor.rows).id
-        staged |> updateCategoryEditor (SetCategoryEditorName (newId, CategoryName "Polymer")) |> updateCategoryEditor (SaveRow newId) |> ignore
+        staged |> updateCategoryEditor (SetCategoryEditorName (newId, EntryName "Polymer")) |> updateCategoryEditor (SaveRow newId) |> ignore
         match proxy.listCategories () with
         | Ok l ->
             Assert.Equal(List.length (BuiltinCatalogue.categories ()) + 1, List.length l)
@@ -157,7 +157,7 @@ module CategoryEditorWindowTests =
     let ``Rename an existing user category commits through updateCategory`` () =
         let userId = CategoryId.create ()
         let calls, proxy = stubProxy (BuiltinCatalogue.categories () @ [ userCategory userId "Draft" ]) Set.empty
-        (contextOver proxy).initCategoryEditor |> updateCategoryEditor (SetCategoryEditorName (userId, CategoryName "Final")) |> updateCategoryEditor (SaveRow userId) |> ignore
+        (contextOver proxy).initCategoryEditor |> updateCategoryEditor (SetCategoryEditorName (userId, EntryName "Final")) |> updateCategoryEditor (SaveRow userId) |> ignore
         match proxy.listCategories () with
         | Ok l ->
             match l |> List.tryFind (fun c -> c.id = userId) with
@@ -169,7 +169,7 @@ module CategoryEditorWindowTests =
     [<Fact>]
     let ``a built-in category is renamable through updateCategory`` () =
         let calls, proxy = stubProxy (BuiltinCatalogue.categories ()) Set.empty
-        (contextOver proxy).initCategoryEditor |> updateCategoryEditor (SetCategoryEditorName (CategoryIds.glass, CategoryName "Glazing")) |> updateCategoryEditor (SaveRow CategoryIds.glass) |> ignore
+        (contextOver proxy).initCategoryEditor |> updateCategoryEditor (SetCategoryEditorName (CategoryIds.glass, EntryName "Glazing")) |> updateCategoryEditor (SaveRow CategoryIds.glass) |> ignore
         match proxy.listCategories () with
         | Ok l ->
             match l |> List.tryFind (fun c -> c.id = CategoryIds.glass) with
@@ -210,7 +210,7 @@ module CategoryEditorWindowTests =
         let calls, proxy = stubProxy (BuiltinCatalogue.categories ()) Set.empty
         let staged = (contextOver proxy).initCategoryEditor |> updateCategoryEditor BeginAdd
         let newId = (List.last staged.editor.rows).id
-        let cancelled = staged |> updateCategoryEditor (SetCategoryEditorName (newId, CategoryName "Temp")) |> updateCategoryEditor (CancelRow newId)
+        let cancelled = staged |> updateCategoryEditor (SetCategoryEditorName (newId, EntryName "Temp")) |> updateCategoryEditor (CancelRow newId)
         Assert.Equal(List.length (BuiltinCatalogue.categories ()), List.length cancelled.editor.rows)
         Assert.False(calls |> Seq.exists (fun s -> s.StartsWith "add:"), "a cancelled add must not reach the store")
 
@@ -219,7 +219,7 @@ module CategoryEditorWindowTests =
         let calls, proxy = stubProxy (BuiltinCatalogue.categories ()) Set.empty
         let closed = ref false
         let context : CategoryEditorContext = { categories = proxy; requestClose = fun () -> closed.Value <- true }
-        context.initCategoryEditor |> updateCategoryEditor (SetCategoryEditorName (CategoryIds.glass, CategoryName "Glazing")) |> updateCategoryEditor CommitAll |> ignore
+        context.initCategoryEditor |> updateCategoryEditor (SetCategoryEditorName (CategoryIds.glass, EntryName "Glazing")) |> updateCategoryEditor CommitAll |> ignore
         Assert.True(closed.Value, "the window Save must request close")
         Assert.Contains("update:Glazing", calls)
 
@@ -228,7 +228,7 @@ module CategoryEditorWindowTests =
         let calls, proxy = stubProxy (BuiltinCatalogue.categories ()) Set.empty
         let closed = ref false
         let context : CategoryEditorContext = { categories = proxy; requestClose = fun () -> closed.Value <- true }
-        context.initCategoryEditor |> updateCategoryEditor (SetCategoryEditorName (CategoryIds.glass, CategoryName "X")) |> updateCategoryEditor CancelWindow |> ignore
+        context.initCategoryEditor |> updateCategoryEditor (SetCategoryEditorName (CategoryIds.glass, EntryName "X")) |> updateCategoryEditor CancelWindow |> ignore
         Assert.True(closed.Value, "the window Cancel must request close")
         Assert.Empty(calls)
 

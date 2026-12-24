@@ -29,28 +29,38 @@ open Berreman.Geometry
 open Berreman.Fields
 open Berreman.Media
 open OpticalConstructor.Domain.BeamTree
+open OpticalConstructor.Domain.Placement
 open OpticalConstructor.Domain.TableView
 
 // ---------------------------------------------------------------------------
-// Viewport coordinates (pure; the deferred OpenTK view maps `Vec3` to a
-// `Vector3`). NO OpenTK type appears in this module.
+// Viewport coordinates (pure; the deferred OpenTK view maps them to its own
+// vector type). NO OpenTK type appears in this module.
 // ---------------------------------------------------------------------------
-
-/// A viewport 3-vector — plain floats the deferred OpenTK renderer maps onto its
-/// own vector type; this module takes no OpenTK drawing dependency.
-[<Softellect.Sys.NumericCarrier("the components of a viewport 3-vector, the numbers the 3-D system view lays out and draws with (R3; the viewport twin of the table-frame Vector3, as ScreenPoint is of the 2-D screen)")>]
-type Vec3 =
-    {
-        x : float
-        y : float
-        z : float
-    }
 
 /// A length in viewport units (the render boundary's pixels, §A.3).
 type ViewportLength =
     | ViewportLength of float
 
     member this.value = let (ViewportLength l) = this in l
+
+    static member zero : ViewportLength = ViewportLength 0.0
+
+/// A position in the viewport: its signed distance from the origin along each axis.
+type ViewportPosition =
+    {
+        x : ViewportLength
+        y : ViewportLength
+        z : ViewportLength
+    }
+
+/// A unit direction in viewport axes. It carries no length to scale, so its
+/// components are pure numbers and not viewport lengths.
+type ViewportDirection =
+    {
+        x : VectorScalar
+        y : VectorScalar
+        z : VectorScalar
+    }
 
 /// The default viewport scale: pixels (viewport units) per canonical meter. A
 /// display-layout constant, NOT a config knob; the deferred view normalises the
@@ -90,7 +100,7 @@ type OpticalSystem with
 type SystemViewElement =
     {
         element : ConstructorElement
-        position : Vec3
+        position : ViewportPosition
         extent : ViewportLength
     }
 
@@ -103,14 +113,14 @@ let private elementGapMeters = 5.0e-3<meter>
 /// (R-3). A depth-first walk in deterministic branch order (`Reflected` before
 /// `Transmitted`, the `BeamBranch` declaration order `Map.toList` yields) places
 /// each node at the accumulated path position and sizes it by its system thickness;
-/// nothing is written back into the model (the positions are fresh `Vec3` values).
+/// nothing is written back into the model (the positions are fresh values).
 let placeElements (pixelsPerMeter : PixelsPerMeter) (tree : BeamTree) : SystemViewElement list =
     let rec go (zStart : float<meter>) (node : BeamNode) : float<meter> * SystemViewElement list =
         let t = node.system.finiteFilmThickness
         let placed =
             {
                 element = node.element
-                position = { x = 0.0; y = 0.0; z = (pixelsPerMeter.toViewport zStart).value }
+                position = { x = ViewportLength.zero; y = ViewportLength.zero; z = pixelsPerMeter.toViewport zStart }
                 extent = pixelsPerMeter.toViewport t
             }
         let zAfter = zStart + t + elementGapMeters
@@ -139,8 +149,8 @@ let placeElements (pixelsPerMeter : PixelsPerMeter) (tree : BeamTree) : SystemVi
 type BeamSegment =
     {
         branch : BeamBranch
-        origin : Vec3
-        direction : Vec3
+        origin : ViewportPosition
+        direction : ViewportDirection
     }
 
 /// The viewport direction of the `branch` beam leaving a SOLVED node: read from the
@@ -149,15 +159,15 @@ type BeamSegment =
 /// unit normal `EmField.normal`. `None` when the solved field is degenerate
 /// (norm ≈ 0). The viewport axes mirror the canonical axes 1:1 (a unit vector
 /// carries no length to scale), so no non-SI value is written back.
-let beamDirection (branch : BeamBranch) (ems : EmFieldSystem) : Vec3 option =
+let beamDirection (branch : BeamBranch) (ems : EmFieldSystem) : ViewportDirection option =
     (branchEmField branch ems).normal
-    |> Option.map (fun n -> { x = n.x; y = n.y; z = n.z })
+    |> Option.map (fun n -> { x = VectorScalar n.x; y = VectorScalar n.y; z = VectorScalar n.z })
 
 /// The reflected and transmitted beam segments leaving a SOLVED node placed at
 /// `origin` (R-3): each direction is read from `ems` via `beamDirection`, so the
 /// rendered beam path is the engine's already-solved routing. A degenerate branch
 /// (no `normal`) is dropped. `ems` is the solved input — no re-solve happens here.
-let beamSegments (origin : Vec3) (ems : EmFieldSystem) : BeamSegment list =
+let beamSegments (origin : ViewportPosition) (ems : EmFieldSystem) : BeamSegment list =
     [ ReflectedBeam; TransmittedBeam ]
     |> List.choose (fun branch ->
         beamDirection branch ems

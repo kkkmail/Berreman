@@ -95,11 +95,38 @@ module LibraryEntryFiles =
         }
 
     /// An entry's frozen GUID, whatever its kind (spec 0050 001 §B "Identity is GUID + version +
-    /// hash"). Only the file seam builds a kind's own id from it (ELEV006).
+    /// hash"). The GUID alone does not say the kind, so a kind's own id is read from it only with the entry's kind.
     type LibraryEntryId =
         | LibraryEntryId of Guid
 
         member this.value : Guid = let (LibraryEntryId g) = this in g
+
+        /// The material a material entry holds, or `None` for another kind's entry.
+        member this.tryToMaterialId (kind : LibraryEntryKind) : MaterialId option =
+            match kind with
+            | MaterialEntryKind -> Some (MaterialId this.value)
+            | SampleEntryKind | SourceEntryKind | PolarizerEntryKind | DetectorEntryKind | CategoryEntryKind | ItemModelEntryKind -> None
+
+        /// The sample a sample entry holds, or `None` for another kind's entry.
+        member this.tryToSampleId (kind : LibraryEntryKind) : SampleId option =
+            match kind with
+            | SampleEntryKind -> Some (SampleId this.value)
+            | MaterialEntryKind | SourceEntryKind | PolarizerEntryKind | DetectorEntryKind | CategoryEntryKind | ItemModelEntryKind -> None
+
+        /// The category a category entry holds, or `None` for another kind's entry.
+        member this.tryToCategoryId (kind : LibraryEntryKind) : CategoryId option =
+            match kind with
+            | CategoryEntryKind -> Some (CategoryId this.value)
+            | MaterialEntryKind | SampleEntryKind | SourceEntryKind | PolarizerEntryKind | DetectorEntryKind | ItemModelEntryKind -> None
+
+        /// The item model an item-model entry holds, or `None` for another kind's entry.
+        member this.tryToItemModelId (kind : LibraryEntryKind) : ItemModelId option =
+            match kind with
+            | ItemModelEntryKind -> Some (ItemModelId this.value)
+            | MaterialEntryKind | SampleEntryKind | SourceEntryKind | PolarizerEntryKind | DetectorEntryKind | CategoryEntryKind -> None
+
+        /// The entry as the table and the kit name a library value: the GUID's canonical string (spec 0050 §3.3).
+        member this.toElementValueId : ElementValueId = ElementValueId (string this.value)
 
     type MaterialId with
 
@@ -402,11 +429,6 @@ module LibraryEntryFiles =
             | DuplicateEntryFileNameErr reason -> $"an entry file name is duplicated: {reason}"
             | DuplicateEntryVersionErr reason -> $"an entry version is duplicated: {reason}"
 
-    type CategoryName with
-
-        /// The name a category's entry file is filed under (spec 0050 001 §B).
-        member this.toEntryName : EntryName = EntryName this.value
-
     /// One exact library entry version referenced by a kit (spec 0050 S4.2).
     type LibraryVersionRef =
         {
@@ -542,7 +564,7 @@ module LibraryEntryFiles =
         /// with its origin.
         static member ofMaterialCategory (version : VersionNumber) (provenance : EntryProvenance) (category : MaterialCategory) : Result<LibraryEntryContent, LibraryEntryError> =
             if category.origin = provenance.categoryOrigin then
-                Ok (LibraryEntryContent.ofPayload version provenance category.id.toLibraryEntryId category.name.toEntryName (CategoryPayload category.visibility))
+                Ok (LibraryEntryContent.ofPayload version provenance category.id.toLibraryEntryId category.name (CategoryPayload category.visibility))
             else
                 Error (ProvenanceMismatchErr $"category '{category.name.value}' ({category.id.value}): its origin disagrees with the provenance it is filed under")
 
@@ -558,38 +580,33 @@ module LibraryEntryFiles =
         member private this.kindMismatchErr (expected : LibraryEntryKind) : LibraryEntryError =
             EntryKindMismatchErr $"entry '{this.name.value}' ({this.id.value}) holds a {this.payload.kind.extension.value} payload, not a {expected.extension.value} one"
 
-        /// A preset's id: the entry GUID's canonical string (spec 0050 §3.3).
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library-entry file contract (001 §B): the file's kind-neutral entry GUID becomes the kind's own id")>]
-        member private this.presetId : ElementValueId = ElementValueId (string this.id.value)
-
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library-entry file contract (001 §B): the file's kind-neutral entry GUID becomes the kind's own id")>]
         member this.toMaterialEntry : Result<MaterialEntry, LibraryEntryError> =
             let physicsOpt =
                 match this.payload with
                 | MaterialPayload complexity -> Some (ComplexityPhysics complexity)
                 | CrystalMaterialPayload crystal -> Some (CrystalParameterPhysics crystal)
                 | SamplePayload _ | SourcePayload _ | PolarizerPayload _ | DetectorPayload _ | CategoryPayload _ | ItemModelPayload _ -> None
-            match physicsOpt, this.categoryOpt with
-            | Some physics, Some category ->
+            match this.id.tryToMaterialId this.payload.kind, physicsOpt, this.categoryOpt with
+            | Some id, Some physics, Some category ->
                 let entry : MaterialEntry =
                     {
-                        id = MaterialId this.id.value
+                        id = id
                         name = this.name
                         category = category
                         description = this.descriptionOpt
                         physics = physics
                     }
                 Ok entry
-            | Some _, None -> Error (MissingEntryFieldErr $"material '{this.name.value}' ({this.id.value}) has no category")
-            | None, _ -> Error (this.kindMismatchErr MaterialEntryKind)
+            | Some _, Some _, None -> Error (MissingEntryFieldErr $"material '{this.name.value}' ({this.id.value}) has no category")
+            | None, _, _
+            | _, None, _ -> Error (this.kindMismatchErr MaterialEntryKind)
 
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library-entry file contract (001 §B): the file's kind-neutral entry GUID becomes the kind's own id")>]
         member this.toSample : Result<Sample, LibraryEntryError> =
-            match this.payload, this.descriptionOpt with
-            | SamplePayload payload, Some description ->
+            match this.id.tryToSampleId this.payload.kind, this.payload, this.descriptionOpt with
+            | Some id, SamplePayload payload, Some description ->
                 let sample : Sample =
                     {
-                        id = SampleId this.id.value
+                        id = id
                         name = this.name
                         structure = payload.structure
                         substrate = payload.substrate
@@ -597,16 +614,15 @@ module LibraryEntryFiles =
                         supportedEmission = payload.supportedEmission
                     }
                 Ok sample
-            | SamplePayload _, None -> Error (MissingEntryFieldErr $"sample '{this.name.value}' ({this.id.value}) has no description")
+            | _, SamplePayload _, None -> Error (MissingEntryFieldErr $"sample '{this.name.value}' ({this.id.value}) has no description")
             | _ -> Error (this.kindMismatchErr SampleEntryKind)
 
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library-entry file contract (001 §B): the file's kind-neutral entry GUID becomes the kind's own id")>]
         member this.toSourcePreset : Result<SourcePreset, LibraryEntryError> =
             match this.payload with
             | SourcePayload payload ->
                 let preset : SourcePreset =
                     {
-                        id = this.presetId
+                        id = this.id.toElementValueId
                         name = this.name
                         waveLength = payload.waveLength
                         tuning = payload.tuning
@@ -615,21 +631,19 @@ module LibraryEntryFiles =
                 Ok preset
             | _ -> Error (this.kindMismatchErr SourceEntryKind)
 
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library-entry file contract (001 §B): the file's kind-neutral entry GUID becomes the kind's own id")>]
         member this.toDetectorPreset : Result<DetectorPreset, LibraryEntryError> =
             match this.payload with
             | DetectorPayload kind ->
-                let preset : DetectorPreset = { id = this.presetId; name = this.name; kind = kind; protection = this.provenance.protection }
+                let preset : DetectorPreset = { id = this.id.toElementValueId; name = this.name; kind = kind; protection = this.provenance.protection }
                 Ok preset
             | _ -> Error (this.kindMismatchErr DetectorEntryKind)
 
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library-entry file contract (001 §B): the file's kind-neutral entry GUID becomes the kind's own id")>]
         member this.toPolarizerPreset : Result<PolarizerPreset, LibraryEntryError> =
             match this.payload with
             | PolarizerPayload payload ->
                 let preset : PolarizerPreset =
                     {
-                        id = this.presetId
+                        id = this.id.toElementValueId
                         name = this.name
                         behavior = payload.behavior
                         category = payload.category
@@ -638,14 +652,13 @@ module LibraryEntryFiles =
                 Ok preset
             | _ -> Error (this.kindMismatchErr PolarizerEntryKind)
 
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library-entry file contract (001 §B): the file's kind-neutral entry GUID becomes the kind's own id")>]
         member this.toMaterialCategory : Result<MaterialCategory, LibraryEntryError> =
-            match this.payload with
-            | CategoryPayload visibility ->
+            match this.id.tryToCategoryId this.payload.kind, this.payload with
+            | Some id, CategoryPayload visibility ->
                 let category : MaterialCategory =
                     {
-                        id = CategoryId this.id.value
-                        name = CategoryName this.name.value
+                        id = id
+                        name = this.name
                         visibility = visibility
                         origin = this.provenance.categoryOrigin
                     }
@@ -653,21 +666,21 @@ module LibraryEntryFiles =
             | _ -> Error (this.kindMismatchErr CategoryEntryKind)
 
         /// The item model this content files; its protection derives from the provenance (spec 0050 S7.1).
-        [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library-entry file contract (001 §B): the file's kind-neutral entry GUID becomes the kind's own id")>]
         member this.toItemModel : Result<ItemModelEntry, LibraryEntryError> =
-            match this.payload, this.descriptionOpt with
-            | ItemModelPayload model, Some description ->
+            match this.id.tryToItemModelId this.payload.kind, this.payload, this.descriptionOpt with
+            | Some id, ItemModelPayload model, Some description ->
                 let entry : ItemModelEntry =
                     {
-                        id = ItemModelId this.id.value
+                        id = id
                         name = this.name
                         description = description
                         model = model
                         protection = this.provenance.protection
                     }
                 Ok entry
-            | ItemModelPayload _, None -> Error (MissingEntryFieldErr $"item model '{this.name.value}' ({this.id.value}) has no description")
-            | (MaterialPayload _ | CrystalMaterialPayload _ | SamplePayload _ | SourcePayload _ | PolarizerPayload _ | DetectorPayload _ | CategoryPayload _), _ ->
+            | _, ItemModelPayload _, None -> Error (MissingEntryFieldErr $"item model '{this.name.value}' ({this.id.value}) has no description")
+            | None, _, _
+            | _, (MaterialPayload _ | CrystalMaterialPayload _ | SamplePayload _ | SourcePayload _ | PolarizerPayload _ | DetectorPayload _ | CategoryPayload _), _ ->
                 Error (this.kindMismatchErr ItemModelEntryKind)
 
     /// One entry of a `.catalogue-json`: the entry's kind, identity, file and hash (spec 0050 001 §A).

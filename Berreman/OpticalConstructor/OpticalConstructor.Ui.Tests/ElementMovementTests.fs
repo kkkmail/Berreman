@@ -44,13 +44,13 @@ module ElementMovementTests =
         let dragged =
             m0
             |> updateElementMovement (BeginDrag { sx = TableScene.center.sx; sy = TableScene.center.sy })
-            |> updateElementMovement (DragTo { sx = TableScene.center.sx + TableScene.pixelsPerMeter.value * 0.4; sy = TableScene.center.sy })
+            |> updateElementMovement (DragTo { sx = TableScene.center.sx + CanvasLength (TableScene.pixelsPerMeter.value * 0.4); sy = TableScene.center.sy })
         Assert.Equal(ElementSliding, dragged.dragging)
         Assert.True(close dragged.elementX 0.4)
         // A press far OFF the element does not start a drag, so the subsequent move is inert.
         let notDragged =
             m0
-            |> updateElementMovement (BeginDrag { sx = TableScene.center.sx; sy = TableScene.center.sy + 250.0 })
-            |> updateElementMovement (DragTo { sx = TableScene.center.sx + TableScene.pixelsPerMeter.value * 0.4; sy = TableScene.center.sy })
+            |> updateElementMovement (BeginDrag { sx = TableScene.center.sx; sy = TableScene.center.sy + CanvasLength 250.0 })
+            |> updateElementMovement (DragTo { sx = TableScene.center.sx + CanvasLength (TableScene.pixelsPerMeter.value * 0.4); sy = TableScene.center.sy })
         Assert.Equal(ElementNotSliding, notDragged.dragging)
         Assert.True(close notDragged.elementX 0.0)

@@ -24,16 +24,16 @@ module RayModelTests =
 
     /// Euclidean distance between two canonical-meter positions.
     let private distV (a : Vector3) (b : Vector3) : float =
-        let dx = a.x - b.x
-        let dy = a.y - b.y
-        let dz = a.z - b.z
+        let dx = a.x.value - b.x.value
+        let dy = a.y.value - b.y.value
+        let dz = a.z.value - b.z.value
         sqrt (dx * dx + dy * dy + dz * dz)
 
     // --- AC-B1: the eight-ray "rifle-target" circle ------------------------
 
     [<Fact>]
     let ``AC-B1 at normal incidence the eight side rays sit 45 deg apart on a circle of radius 0.4 x face/2 with the CR at the centre`` () =
-        let center = Vector3.create 0.0 0.0 0.0
+        let center = Vector3.zero
         let bundle = bundleAt center centralRayDirection opticalFaceExtent
         // Exactly eight side rays plus the central ray at the centre.
         Assert.Equal(8, List.length bundle.sideRays)
@@ -47,13 +47,13 @@ module RayModelTests =
             |> List.toArray
         // Every side ray is equidistant from the centre (it is a CIRCLE).
         for o in offsets do
-            Assert.True(close o.norm expectedR, $"side-ray radius {o.norm} vs {expectedR}")
+            Assert.True(close o.norm.value expectedR, $"side-ray radius {o.norm.value} vs {expectedR}")
         // Consecutive side rays (with wrap-around) are exactly 45 deg apart.
         let n = offsets.Length
         for k in 0 .. n - 1 do
             let a = offsets.[k]
             let b = offsets.[(k + 1) % n]
-            let cosAngle = ((a.dot b).value) / (a.norm * b.norm)
+            let cosAngle = ((a.dot b).value) / (a.norm.value * b.norm.value)
             Assert.True(close cosAngle (cos (Math.PI / 4.0)), $"cos(angle) between adjacent side rays = {cosAngle}")
 
     // --- AC-B2: mirror RRG-only; both for non-mirror; detector terminates ---
@@ -133,7 +133,7 @@ module RayModelTests =
             [ { placement = mirror;   gap = 0.5<meter>; branch = BeamTree.ReflectedBeam }
               { placement = lens;     gap = 0.3<meter>; branch = BeamTree.TransmittedBeam }
               { placement = detector; gap = 0.4<meter>; branch = BeamTree.TransmittedBeam } ]
-        let source = Vector3.create 0.0 0.0 0.0
+        let source = Vector3.zero
         let mirror0 = ElementPlacement.create FlatMirror TablePoint.origin |> withR2 (Angle.degree 30.0<deg>)
         let mirror1 = mirror0 |> withR2 (Angle.degree 45.0<deg>)
         let before = snapChain source centralRayDirection (stopsFor mirror0) |> List.toArray
@@ -207,7 +207,7 @@ module RayModelTests =
         Assert.Equal(Some (ReflectedBranch (BranchRayNumber 1)), rotated.ray)
         // Restore the transmitted ray along y = 0: it passes through pB (distance 0) but
         // is 0.5 m from pC (well beyond the 0.02 m resnap distance).
-        let restoredRay = { origin = Vector3.create 0.0 0.0 0.0; direction = centralRayDirection }
+        let restoredRay = { origin = Vector3.zero; direction = centralRayDirection }
         let afterRestore = restoreRay (TransmittedBranch (BranchRayNumber 1)) restoredRay (List.ofArray afterRemove) |> List.toArray
         Assert.Equal(Some (TransmittedBranch (BranchRayNumber 1)), afterRestore.[1].ray)   // re-snapped
         Assert.True(Option.isNone afterRestore.[2].ray, "far orphan must stay orphaned")
@@ -224,7 +224,7 @@ module RayModelTests =
         // Angle of incidence is the element's 30 deg tilt; INSIDE the element the ray
         // refracts toward the normal entering the n = 1.5 medium.
         let theta1 = acos ((incoming.normalized.dot n).value)
-        let crossing = crossElement (Vector3.create 0.0 0.0 0.0) incoming n 0.025<meter>
+        let crossing = crossElement Vector3.zero incoming n 0.025<meter>
         let theta2 = acos ((crossing.inside.normalized.dot n).value)
         Assert.True(close (theta1 * 180.0 / Math.PI) 30.0, $"incidence {theta1 * 180.0 / Math.PI} deg")
         Assert.True(theta2 < theta1, "the refracted ray must bend toward the normal")

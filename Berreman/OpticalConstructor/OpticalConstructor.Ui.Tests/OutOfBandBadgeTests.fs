@@ -48,7 +48,7 @@ module OutOfBandBadgeTests =
     /// the diagnostic — only the segment interval is read — so a flat data axis seeds it: the constant
     /// `RealNK` n = 1.5, k = 0 that `ConstantNK` lowers to, spec 0050 step 9).
     let private dispersiveComplexity : MaterialComplexity =
-        let axis = (ConstantNK { n = 1.5; k = 0.0; wavelengthUnit = Nanometer; thermoOptic = None }).toEpsAxis
+        let axis = (ConstantNK { n = CoefficientValue 1.5; k = CoefficientValue 0.0; wavelengthUnit = Nanometer; thermoOptic = None }).toEpsAxis
         {
             eps =
                 EpsWithDispValue

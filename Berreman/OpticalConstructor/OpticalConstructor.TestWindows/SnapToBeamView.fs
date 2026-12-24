@@ -175,11 +175,12 @@ type SnapToBeamModel with
     member internal m.sourceViews : IView list =
         let srcV = m.source.placementPoint.toVector3
         let dir = (r1Axis m.source).normalized
-        let tip = Vector3.create (srcV.x + 0.35 * dir.x) (srcV.y + 0.35 * dir.y) (srcV.z + 0.35 * dir.z)
+        let reach = VectorScalar 0.35
+        let tip = Vector3.create (srcV.x + reach * dir.x) (srcV.y + reach * dir.y) (srcV.z + reach * dir.z)
         let sScr = projectPt m srcV
         [ line sScr (projectPt m tip) sourceColor (StrokeWidth 3.0)
           Ellipse.create [
-              Ellipse.left (sScr.sx - 7.0); Ellipse.top (sScr.sy - 7.0); Ellipse.width 14.0; Ellipse.height 14.0
+              Ellipse.left (sScr.sx.value - 7.0); Ellipse.top (sScr.sy.value - 7.0); Ellipse.width 14.0; Ellipse.height 14.0
               Ellipse.fill (brush sourceColor); Ellipse.stroke (brush edgeColor); Ellipse.strokeThickness 1.0
           ] :> IView ]
 
@@ -198,15 +199,15 @@ type SnapToBeamModel with
             |> List.collect (fun s ->
                 let p = s.position
                 let inc = s.incoming.normalized
-                let perp = (Vector3.create (-inc.y) inc.x 0.0).normalized   // in-plane, perpendicular to the beam
-                let r = defaultElementZoom.value * (s.placement.box.a2 / 2.0 / 1.0<meter>)
+                let perp = (Vector3.create (-inc.y) inc.x VectorScalar.zero).normalized   // in-plane, perpendicular to the beam
+                let r = VectorScalar (defaultElementZoom.value * (s.placement.box.a2 / 2.0 / 1.0<meter>))
                 let a = projectPt m (Vector3.create (p.x + r * perp.x) (p.y + r * perp.y) (p.z + r * perp.z))
                 let b = projectPt m (Vector3.create (p.x - r * perp.x) (p.y - r * perp.y) (p.z - r * perp.z))
                 let centreScr = projectPt m p
                 [ line a b elementColor (StrokeWidth 4.0)
                   TextBlock.create [
-                      TextBlock.left (centreScr.sx + 8.0)
-                      TextBlock.top (centreScr.sy - 22.0)
+                      TextBlock.left (centreScr.sx.value + 8.0)
+                      TextBlock.top (centreScr.sy.value - 22.0)
                       TextBlock.text s.placement.catalogueKind.kindCode
                       TextBlock.fontWeight FontWeight.SemiBold
                       TextBlock.foreground (brush codeColor)

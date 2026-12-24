@@ -153,7 +153,7 @@ module ExportImportTests =
         finally
             if File.Exists path.value then File.Delete path.value
 
-        let renamed = CategoryName "Glass from the caller"
+        let renamed = EntryName "Glass from the caller"
         let categories =
             BuiltinCatalogue.categories ()
             |> List.map (fun category ->
@@ -216,6 +216,30 @@ module ExportImportTests =
             | Error (MalformedJsonErr reason) -> Assert.Contains("Glass", reason)
             | Error error -> Assert.Fail($"expected unknown-category error, got %A{error}")
             | Ok _ -> Assert.Fail("import fell back to a category absent from the supplied list")
+        finally
+            if File.Exists path.value then File.Delete path.value
+
+    [<Fact>]
+    let ``importMaterials refuses an id that is not a Guid, naming it, and needs the description field, which may be null`` () =
+        let path = FileName (Path.Combine(AppContext.BaseDirectory, $"""oc-bad-id-{Guid.NewGuid():N}.json"""))
+        try
+            File.WriteAllText(path.value, """[{"id":"not-an-id","name":"Glass","category":"Glass","description":"probe"}]""")
+            match path.importMaterials (BuiltinCatalogue.categories ()) with
+            | Error (MalformedJsonErr reason) -> Assert.Equal("materialEntry id 'not-an-id' is not a Guid", reason)
+            | other -> Assert.Fail($"expected the id to be refused, got %A{other}")
+
+            File.WriteAllText(path.value, $"""[{{"id":"{MaterialIds.glass152.value}","name":"Glass","category":"Glass"}}]""")
+            match path.importMaterials (BuiltinCatalogue.categories ()) with
+            | Error (MalformedJsonErr reason) -> Assert.EndsWith("MaterialEntryDto: description", reason)
+            | other -> Assert.Fail($"expected the missing description to be refused, got %A{other}")
+
+            File.WriteAllText(path.value, $"""[{{"id":"{MaterialIds.glass152.value}","name":"Glass","category":"Glass","description":null}}]""")
+            match path.importMaterials (BuiltinCatalogue.categories ()) with
+            | Ok [ entry ] ->
+                Assert.Equal(MaterialIds.glass152, entry.id)
+                Assert.Equal(EntryName "Glass", entry.name)
+                Assert.Equal(None, entry.description)
+            | other -> Assert.Fail($"expected one entry, got %A{other}")
         finally
             if File.Exists path.value then File.Delete path.value
 

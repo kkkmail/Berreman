@@ -29,14 +29,14 @@ type EpsWithDispValueTests() =
     /// A constant real formula: value at every reduced wavelength x (µm).
     let constFormula (value : double) : DispersionFormula =
         {
-            terms = [ { lambda = 0.0; coefficients = [| value |]; power = 1; multiplier = 1.0 } ]
+            terms = [ { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue value |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 } ]
             wavelengthScale = 1.0e-6<meter>
         }
 
     /// A linear real formula: a + b·x over the reduced wavelength x (µm).
     let linearFormula (a : double) (b : double) : DispersionFormula =
         {
-            terms = [ { lambda = 0.0; coefficients = [| a; b |]; power = 1; multiplier = 1.0 } ]
+            terms = [ { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue a; CoefficientValue b |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 } ]
             wavelengthScale = 1.0e-6<meter>
         }
 
@@ -45,8 +45,8 @@ type EpsWithDispValueTests() =
         {
             terms =
                 [
-                    { lambda = 0.0; coefficients = [| a |]; power = 1; multiplier = 1.0 }
-                    { lambda = 0.0; coefficients = [| 0.0; 0.0; 1.0 |]; power = -1; multiplier = b }
+                    { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue a |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 }
+                    { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue 0.0; CoefficientValue 0.0; CoefficientValue 1.0 |]; power = TermExponent -1; multiplier = CoefficientValue b }
                 ]
             wavelengthScale = 1.0e-6<meter>
         }
@@ -101,7 +101,7 @@ type EpsWithDispValueTests() =
         | Ok table -> failwith $"expected a refusal, got a table over {table.wavelengths.Length} samples"
 
     /// The electron-volt abscissa E = 1239.84 / λ[nm], as `AbscissaKind.ofUnit ElectronVolt` derives it.
-    let electronVolt : AbscissaKind = ReciprocalInX { wavelengthScale = 1.0e-9<meter>; numerator = 1239.84 }
+    let electronVolt : AbscissaKind = ReciprocalInX { wavelengthScale = 1.0e-9<meter>; numerator = AbscissaValue 1239.84 }
 
     /// A law's index equals each reference exactly. The references are G17 values recorded from the start
     /// tree before the kernels moved into the core: `DispersionModel.evaluate` (spec 0050 steps 5 and 7) and
@@ -232,7 +232,7 @@ type EpsWithDispValueTests() =
 
         let zFormula : ComplexDispersionFormula =
             {
-                terms = [ { lambda = Complex.Zero; coefficients = [| epsZ |]; power = 1; multiplier = Complex.One } ]
+                terms = [ { lambda = Complex.Zero; coefficients = [| epsZ |]; power = TermExponent 1; multiplier = Complex.One } ]
                 wavelengthScale = 1.0e-6<meter>
             }
 
@@ -389,11 +389,11 @@ type EpsWithDispValueTests() =
         // Eg = 2.2 eV sits at 563.6 nm: 300 and 450 nm absorb; 600, 900 and 2000 nm give √ε∞ alone.
         let law : TaucLorentzLaw =
             {
-                epsInf = 1.5
-                amplitude = 100.0
-                resonance = 3.5
-                broadening = 0.8
-                bandGap = 2.2
+                epsInf = CoefficientValue 1.5
+                amplitude = CoefficientValue 100.0
+                resonance = CoefficientValue 3.5
+                broadening = CoefficientValue 0.8
+                bandGap = CoefficientValue 2.2
                 abscissa = electronVolt
             }
 
@@ -412,11 +412,11 @@ type EpsWithDispValueTests() =
         // The abscissa is λ in µm and Eg = 0.7 µm: 300, 450 and 600 nm give √ε∞ = 1.5; 900 and 2000 nm absorb.
         let law : TaucLorentzLaw =
             {
-                epsInf = 2.25
-                amplitude = 60.0
-                resonance = 1.1
-                broadening = 0.6
-                bandGap = 0.7
+                epsInf = CoefficientValue 2.25
+                amplitude = CoefficientValue 60.0
+                resonance = CoefficientValue 1.1
+                broadening = CoefficientValue 0.6
+                bandGap = CoefficientValue 0.7
                 abscissa = LinearInX 1.0e-6<meter>
             }
 
@@ -435,10 +435,10 @@ type EpsWithDispValueTests() =
         // E0 = 2.5 eV sits at 495.9 nm: the absorption peaks between 450 and 600 nm and falls off on both sides.
         let law : GaussianOscillatorLaw =
             {
-                epsInf = 2.0
-                amplitude = 0.5
-                energy = 2.5
-                broadening = 0.4
+                epsInf = CoefficientValue 2.0
+                amplitude = CoefficientValue 0.5
+                energy = CoefficientValue 2.5
+                broadening = CoefficientValue 0.4
                 abscissa = electronVolt
             }
 
@@ -457,11 +457,11 @@ type EpsWithDispValueTests() =
         // The AC-B6 a-Si set: Eg = 0.906 eV sits at 1368.5 nm, so 300 to 900 nm absorb and 2000 nm gives k = 0.
         let law : ForouhiBloomerLaw =
             {
-                nInf = sqrt 3.453
-                a = 0.865
-                b = 6.703
-                c = 13.237
-                bandGap = 0.906
+                nInf = CoefficientValue (sqrt 3.453)
+                a = CoefficientValue 0.865
+                b = CoefficientValue 6.703
+                c = CoefficientValue 13.237
+                bandGap = CoefficientValue 0.906
                 abscissa = electronVolt
             }
 
@@ -480,13 +480,13 @@ type EpsWithDispValueTests() =
         // The AC-B6 gold set (Rakić 1998): interband absorption at 300 and 450 nm, the free-carrier metal beyond.
         let law : BrendelBormannLaw =
             {
-                plasmaFrequency = 9.03
-                intrabandStrength = 0.770
-                intrabandDamping = 0.050
-                strength = [ 0.054; 0.050; 0.312; 0.719; 1.648 ]
-                resonance = [ 0.218; 2.885; 4.069; 6.137; 27.97 ]
-                damping = [ 0.074; 0.035; 0.083; 0.125; 0.179 ]
-                broadening = [ 0.742; 0.349; 0.830; 1.246; 1.795 ]
+                plasmaFrequency = CoefficientValue 9.03
+                intrabandStrength = CoefficientValue 0.770
+                intrabandDamping = CoefficientValue 0.050
+                strength = [ CoefficientValue 0.054; CoefficientValue 0.050; CoefficientValue 0.312; CoefficientValue 0.719; CoefficientValue 1.648 ]
+                resonance = [ CoefficientValue 0.218; CoefficientValue 2.885; CoefficientValue 4.069; CoefficientValue 6.137; CoefficientValue 27.97 ]
+                damping = [ CoefficientValue 0.074; CoefficientValue 0.035; CoefficientValue 0.083; CoefficientValue 0.125; CoefficientValue 0.179 ]
+                broadening = [ CoefficientValue 0.742; CoefficientValue 0.349; CoefficientValue 0.830; CoefficientValue 1.246; CoefficientValue 1.795 ]
                 abscissa = electronVolt
             }
 
@@ -578,7 +578,7 @@ type EpsWithDispValueTests() =
 
         verifyStructuralEquality "ComplexEps"
             (fun (eps : Complex) ->
-                ComplexEps { terms = [ { lambda = Complex.Zero; coefficients = [| eps |]; power = 1; multiplier = Complex.One } ]; wavelengthScale = 1.0e-6<meter> })
+                ComplexEps { terms = [ { lambda = Complex.Zero; coefficients = [| eps |]; power = TermExponent 1; multiplier = Complex.One } ]; wavelengthScale = 1.0e-6<meter> })
             (Complex (4.0, 0.5))
             (Complex (4.0, 0.6))
 
@@ -587,19 +587,19 @@ type EpsWithDispValueTests() =
 
         verifyStructuralEquality "TaucLorentzAxis"
             (fun (bandGap : double) ->
-                TaucLorentzAxis { epsInf = 1.5; amplitude = 100.0; resonance = 3.5; broadening = 0.8; bandGap = bandGap; abscissa = electronVolt })
+                TaucLorentzAxis { epsInf = CoefficientValue 1.5; amplitude = CoefficientValue 100.0; resonance = CoefficientValue 3.5; broadening = CoefficientValue 0.8; bandGap = CoefficientValue bandGap; abscissa = electronVolt })
             2.2
             2.3
 
         verifyStructuralEquality "GaussianOscillatorAxis"
             (fun (energy : double) ->
-                GaussianOscillatorAxis { epsInf = 2.0; amplitude = 0.5; energy = energy; broadening = 0.4; abscissa = electronVolt })
+                GaussianOscillatorAxis { epsInf = CoefficientValue 2.0; amplitude = CoefficientValue 0.5; energy = CoefficientValue energy; broadening = CoefficientValue 0.4; abscissa = electronVolt })
             2.5
             2.6
 
         verifyStructuralEquality "ForouhiBloomerAxis"
             (fun (c : double) ->
-                ForouhiBloomerAxis { nInf = sqrt 3.453; a = 0.865; b = 6.703; c = c; bandGap = 0.906; abscissa = electronVolt })
+                ForouhiBloomerAxis { nInf = CoefficientValue (sqrt 3.453); a = CoefficientValue 0.865; b = CoefficientValue 6.703; c = CoefficientValue c; bandGap = CoefficientValue 0.906; abscissa = electronVolt })
             13.237
             13.3
 
@@ -608,13 +608,13 @@ type EpsWithDispValueTests() =
             (fun (resonance : double) ->
                 BrendelBormannAxis
                     {
-                        plasmaFrequency = 9.03
-                        intrabandStrength = 0.770
-                        intrabandDamping = 0.050
-                        strength = [ 0.054; 0.050; 0.312; 0.719; 1.648 ]
-                        resonance = [ 0.218; resonance; 4.069; 6.137; 27.97 ]
-                        damping = [ 0.074; 0.035; 0.083; 0.125; 0.179 ]
-                        broadening = [ 0.742; 0.349; 0.830; 1.246; 1.795 ]
+                        plasmaFrequency = CoefficientValue 9.03
+                        intrabandStrength = CoefficientValue 0.770
+                        intrabandDamping = CoefficientValue 0.050
+                        strength = [ CoefficientValue 0.054; CoefficientValue 0.050; CoefficientValue 0.312; CoefficientValue 0.719; CoefficientValue 1.648 ]
+                        resonance = [ CoefficientValue 0.218; CoefficientValue resonance; CoefficientValue 4.069; CoefficientValue 6.137; CoefficientValue 27.97 ]
+                        damping = [ CoefficientValue 0.074; CoefficientValue 0.035; CoefficientValue 0.083; CoefficientValue 0.125; CoefficientValue 0.179 ]
+                        broadening = [ CoefficientValue 0.742; CoefficientValue 0.349; CoefficientValue 0.830; CoefficientValue 1.246; CoefficientValue 1.795 ]
                         abscissa = electronVolt
                     })
             2.885

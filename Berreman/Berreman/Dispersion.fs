@@ -199,24 +199,39 @@ module Dispersion =
         }
 
 
+    /// One number of a dispersion formula or law, in the formula's coefficient unit raised to the power it is used in.
+    [<Struct>]
+    type CoefficientValue =
+        | CoefficientValue of float
+
+        member this.value : float = let (CoefficientValue v) = this in v
+
+
+    /// The integer power a term raises its polynomial to; a negative one inverts it.
+    [<Struct>]
+    type TermExponent =
+        | TermExponent of int
+
+        member this.value : int = let (TermExponent p) = this in p
+
+
     /// One additive term of a real dispersion formula over the REDUCED
     /// wavelength x (the canonical wavelength divided by the owning formula's
     /// wavelengthScale): multiplier * (Σ_k coefficients.[k] * (x - lambda)^k) ^ power.
     /// A negative power expresses the inverse (Sellmeier / Laurent) shapes.
-    [<Softellect.Sys.NumericCarrier("the centre, the coefficients, the exponent and the multiplier of one term of a dispersion formula, evaluated at every wavelength of a sweep (R3; as STL's TaylorApproximation)")>]
     type DispersionTerm =
         {
-            lambda : double
-            coefficients : double array
-            power : int
-            multiplier : double
+            lambda : CoefficientValue
+            coefficients : CoefficientValue array
+            power : TermExponent
+            multiplier : CoefficientValue
         }
 
         /// Evaluates the term at the reduced wavelength x (already in coefficient units).
         member this.evaluate (x : double) : double =
-            let d = x - this.lambda
-            let poly = Array.foldBack (fun c acc -> acc * d + c) this.coefficients 0.0
-            this.multiplier * pown poly this.power
+            let d = x - this.lambda.value
+            let poly = Array.foldBack (fun (c : CoefficientValue) acc -> acc * d + c.value) this.coefficients 0.0
+            this.multiplier.value * pown poly this.power.value
 
 
     /// The value a real dispersion formula takes at one wavelength: an n, a k, a mu or a gyration component.
@@ -226,6 +241,9 @@ module Dispersion =
         member this.value = let (DispersionValue v) = this in v
         member this.toMuValue : MuValue = let (DispersionValue v) = this in MuValue v
         member this.toRhoValue : RhoValue = let (DispersionValue v) = this in RhoValue v
+
+        /// The value as the constant coefficient of a formula that takes it at every wavelength.
+        member this.toCoefficientValue : CoefficientValue = let (DispersionValue v) = this in CoefficientValue v
 
 
     /// A real-valued dispersion formula: the sum of its terms over the reduced
@@ -246,12 +264,11 @@ module Dispersion =
     /// Mirrors DispersionTerm over System.Numerics.Complex — used ONLY where a
     /// model is inherently complex (e.g. Lorentz / Drude ε). The exponent stays
     /// an integer; the value fields (lambda, coefficients, multiplier) are complex.
-    [<Softellect.Sys.NumericCarrier("the centre, the coefficients, the exponent and the multiplier of one complex term of a dispersion formula, evaluated at every wavelength of a sweep (R3; as STL's TaylorApproximation)")>]
     type ComplexDispersionTerm =
         {
             lambda : Complex
             coefficients : Complex array
-            power : int
+            power : TermExponent
             multiplier : Complex
         }
 
@@ -265,7 +282,7 @@ module Dispersion =
 
             let d = Complex (x, 0.0) - this.lambda
             let poly = Array.foldBack (fun c acc -> acc * d + c) this.coefficients Complex.Zero
-            this.multiplier * complexPown poly this.power
+            this.multiplier * complexPown poly this.power.value
 
 
     /// Mirrors DispersionFormula over System.Numerics.Complex; wavelengthScale
@@ -281,20 +298,19 @@ module Dispersion =
             this.terms |> List.fold (fun acc t -> acc + t.evaluate x) Complex.Zero
 
 
-    /// A reciprocal abscissa: abscissa = numerator / x, with x = λ / wavelengthScale.
-    [<Softellect.Sys.NumericCarrier("the reduced-wavelength scale and the numerator of a reciprocal abscissa, folded into every coefficient a reciprocal-abscissa lowering builds (R3)")>]
-    type ReciprocalAbscissa =
-        {
-            wavelengthScale : float<meter>
-            numerator : float
-        }
-
-
     /// A dispersion law's abscissa at one wavelength: a reduced wavelength or a photon energy.
     type AbscissaValue =
         | AbscissaValue of float
 
         member this.value = let (AbscissaValue v) = this in v
+
+
+    /// A reciprocal abscissa: abscissa = numerator / x, with x = λ / wavelengthScale; the numerator is the abscissa at x = 1.
+    type ReciprocalAbscissa =
+        {
+            wavelengthScale : float<meter>
+            numerator : AbscissaValue
+        }
 
 
     /// How a model's abscissa relates to the formula's reduced wavelength
@@ -312,72 +328,76 @@ module Dispersion =
         member this.abscissaAt (w : WaveLength) : AbscissaValue =
             match this with
             | LinearInX scale -> w.value / scale |> AbscissaValue
-            | ReciprocalInX r -> r.numerator / (w.value / r.wavelengthScale) |> AbscissaValue
+            | ReciprocalInX r -> r.numerator.value / (w.value / r.wavelengthScale) |> AbscissaValue
 
 
     /// Tauc–Lorentz: `ε₂(E)` above the band gap, `ε₁ = εInf` (no Kramers–Kronig `ε₁`), over the
     /// model's abscissa. The kernel lives here once (spec 0050 §3.1).
-    [<Softellect.Sys.NumericCarrier("the five coefficients and the abscissa of one Tauc-Lorentz law, read by its kernel at every wavelength of a sweep (R3; as DispersionTerm)")>]
     type TaucLorentzLaw =
         {
-            epsInf : float
-            amplitude : float
-            resonance : float
-            broadening : float
-            bandGap : float
+            epsInf : CoefficientValue
+            amplitude : CoefficientValue
+            resonance : CoefficientValue
+            broadening : CoefficientValue
+            bandGap : CoefficientValue
             abscissa : AbscissaKind
         }
 
         member c.complexIndex (w : WaveLength) : ComplexRefractionIndex =
             let (AbscissaValue x) = c.abscissa.abscissaAt w
+            let resonance = c.resonance.value
+            let broadening = c.broadening.value
+            let bandGap = c.bandGap.value
             let eps2 =
-                if x > c.bandGap then
-                    (c.amplitude * c.resonance * c.broadening * (x - c.bandGap) ** 2.0)
-                    / (x * ((x * x - c.resonance * c.resonance) ** 2.0 + c.broadening * c.broadening * x * x))
+                if x > bandGap then
+                    (c.amplitude.value * resonance * broadening * (x - bandGap) ** 2.0)
+                    / (x * ((x * x - resonance * resonance) ** 2.0 + broadening * broadening * x * x))
                 else 0.0
-            Complex.Sqrt (Complex(c.epsInf, eps2)) |> ComplexRefractionIndex
+            Complex.Sqrt (Complex(c.epsInf.value, eps2)) |> ComplexRefractionIndex
 
 
     /// Gaussian oscillator: `ε₂(E) = A·exp(−((E − E₀)/σ)²)`, `ε₁ = εInf`, over the model's
     /// abscissa. The kernel lives here once (spec 0050 §3.1).
-    [<Softellect.Sys.NumericCarrier("the four coefficients and the abscissa of one Gaussian-oscillator law, read by its kernel at every wavelength of a sweep (R3; as DispersionTerm)")>]
     type GaussianOscillatorLaw =
         {
-            epsInf : float
-            amplitude : float
-            energy : float
-            broadening : float
+            epsInf : CoefficientValue
+            amplitude : CoefficientValue
+            energy : CoefficientValue
+            broadening : CoefficientValue
             abscissa : AbscissaKind
         }
 
         member c.complexIndex (w : WaveLength) : ComplexRefractionIndex =
             let (AbscissaValue x) = c.abscissa.abscissaAt w
-            let d = (x - c.energy) / c.broadening
-            Complex.Sqrt (Complex(c.epsInf, c.amplitude * exp (-(d * d)))) |> ComplexRefractionIndex
+            let d = (x - c.energy.value) / c.broadening.value
+            Complex.Sqrt (Complex(c.epsInf.value, c.amplitude.value * exp (-(d * d)))) |> ComplexRefractionIndex
 
 
     /// Forouhi–Bloomer five-parameter amorphous form: `k(E) = a·(E − bandGap)²/(E² − b·E + c)`
     /// above the band gap, zero below it, with the Kramers–Kronig closed form for `n(E)`, over the
     /// model's abscissa. The kernel lives here once (spec 0050 §3.1).
-    [<Softellect.Sys.NumericCarrier("the five coefficients and the abscissa of one Forouhi-Bloomer law, read by its kernel at every wavelength of a sweep (R3; as DispersionTerm)")>]
     type ForouhiBloomerLaw =
         {
-            nInf : float
-            a : float
-            b : float
-            c : float
-            bandGap : float
+            nInf : CoefficientValue
+            a : CoefficientValue
+            b : CoefficientValue
+            c : CoefficientValue
+            bandGap : CoefficientValue
             abscissa : AbscissaKind
         }
 
         member c.complexIndex (w : WaveLength) : ComplexRefractionIndex =
             let (AbscissaValue x) = c.abscissa.abscissaAt w
-            let q = 0.5 * sqrt (4.0 * c.c - c.b * c.b)
-            let b0 = c.a / q * (-0.5 * c.b * c.b + c.bandGap * c.b - c.bandGap * c.bandGap + c.c)
-            let c0 = c.a / q * (0.5 * c.b * (c.bandGap * c.bandGap + c.c) - 2.0 * c.bandGap * c.c)
-            let denominator = x * x - c.b * x + c.c
-            let n = c.nInf + (b0 * x + c0) / denominator
-            let k = if x > c.bandGap then c.a * (x - c.bandGap) * (x - c.bandGap) / denominator else 0.0
+            let a = c.a.value
+            let b = c.b.value
+            let c1 = c.c.value
+            let bandGap = c.bandGap.value
+            let q = 0.5 * sqrt (4.0 * c1 - b * b)
+            let b0 = a / q * (-0.5 * b * b + bandGap * b - bandGap * bandGap + c1)
+            let c0 = a / q * (0.5 * b * (bandGap * bandGap + c1) - 2.0 * bandGap * c1)
+            let denominator = x * x - b * x + c1
+            let n = c.nInf.value + (b0 * x + c0) / denominator
+            let k = if x > bandGap then a * (x - bandGap) * (x - bandGap) / denominator else 0.0
             Complex.create n k |> ComplexRefractionIndex
 
 
@@ -389,11 +409,10 @@ module Dispersion =
     /// Weideman's rational series for the Faddeeva function (SIAM J. Numer. Anal.
     /// 31, 1497 (1994)): the optimal scale L = √(N/√2) of its Möbius map
     /// (L + iz)/(L − iz), and its coefficients a₁..a_N.
-    [<Softellect.Sys.NumericCarrier("the scale and the coefficients of Weideman's rational series, the numbers the Faddeeva kernel computes with for every Brendel-Bormann oscillator at every wavelength of a sweep (R3)")>]
     type private FaddeevaSeries =
         {
-            scale : double
-            coefficients : double array
+            scale : CoefficientValue
+            coefficients : CoefficientValue array
         }
 
     /// The coefficients are the cosine-transform samples
@@ -410,10 +429,10 @@ module Dispersion =
                 let t = l * tan (0.5 * theta)
                 theta, exp (-(t * t)) * (l * l + t * t) |]
         {
-            scale = l
+            scale = CoefficientValue l
             coefficients =
                 [| for j in 1 .. faddeevaTermCount ->
-                    (samples |> Array.sumBy (fun (theta, f) -> f * cos (float j * theta))) / float (2 * m) |]
+                    (samples |> Array.sumBy (fun (theta, f) -> f * cos (float j * theta))) / float (2 * m) |> CoefficientValue |]
         }
 
     /// The Faddeeva function w(z) = e^(−z²)·erfc(−i·z) for Im z ≥ 0 — the kernel
@@ -423,10 +442,10 @@ module Dispersion =
     /// `BrendelBormannLaw.complexIndex` has Im ≥ 0 (α is the principal root of
     /// E² + i·Γ·E), so the half-plane restriction is safe by construction.
     let private faddeeva (z : Complex) : Complex =
-        let l = Complex.create faddeevaSeries.scale 0.0
+        let l = Complex.create faddeevaSeries.scale.value 0.0
         let iz = Complex.create 0.0 1.0 * z
         let ratio = (l + iz) / (l - iz)
-        let p = Array.foldBack (fun a acc -> acc * ratio + Complex.create a 0.0) faddeevaSeries.coefficients Complex.Zero
+        let p = Array.foldBack (fun (a : CoefficientValue) acc -> acc * ratio + Complex.create a.value 0.0) faddeevaSeries.coefficients Complex.Zero
         Complex.create 2.0 0.0 * p / ((l - iz) * (l - iz)) + Complex.create (1.0 / sqrt System.Math.PI) 0.0 / (l - iz)
 
 
@@ -434,29 +453,28 @@ module Dispersion =
     /// `ε(E) = 1 − f₀·ωp²/(E² + i·Γ₀·E) + Σⱼ χⱼ(E)`, each `χⱼ` a Faddeeva-function pair, over the
     /// model's abscissa. The four per-oscillator lists run in step. The kernel lives here once
     /// (spec 0050 §3.1).
-    [<Softellect.Sys.NumericCarrier("the intraband coefficients, the per-oscillator lists and the abscissa of one Brendel-Bormann law, read by its kernel (the Faddeeva series) at every wavelength of a sweep (R3; as DispersionTerm)")>]
     type BrendelBormannLaw =
         {
-            plasmaFrequency : float
-            intrabandStrength : float
-            intrabandDamping : float
-            strength : float list
-            resonance : float list
-            damping : float list
-            broadening : float list
+            plasmaFrequency : CoefficientValue
+            intrabandStrength : CoefficientValue
+            intrabandDamping : CoefficientValue
+            strength : CoefficientValue list
+            resonance : CoefficientValue list
+            damping : CoefficientValue list
+            broadening : CoefficientValue list
             abscissa : AbscissaKind
         }
 
         member c.complexIndex (w : WaveLength) : ComplexRefractionIndex =
             let (AbscissaValue x) = c.abscissa.abscissaAt w
-            let wp2 = c.plasmaFrequency * c.plasmaFrequency
-            let intraband = Complex.create (c.intrabandStrength * wp2) 0.0 / Complex(x * x, c.intrabandDamping * x)
-            let oscillator (f : double) (r : double) (d : double) (s : double) : Complex =
-                let alpha = Complex.Sqrt (Complex(x * x, d * x))
-                let width = Complex.create (sqrt 2.0 * s) 0.0
-                let za = (alpha - Complex.create r 0.0) / width
-                let zb = (alpha + Complex.create r 0.0) / width
-                Complex.create 0.0 (sqrt System.Math.PI * f * wp2) / (Complex.create 2.0 0.0 * alpha * width) * (faddeeva za + faddeeva zb)
+            let wp2 = c.plasmaFrequency.value * c.plasmaFrequency.value
+            let intraband = Complex.create (c.intrabandStrength.value * wp2) 0.0 / Complex(x * x, c.intrabandDamping.value * x)
+            let oscillator (f : CoefficientValue) (r : CoefficientValue) (d : CoefficientValue) (s : CoefficientValue) : Complex =
+                let alpha = Complex.Sqrt (Complex(x * x, d.value * x))
+                let width = Complex.create (sqrt 2.0 * s.value) 0.0
+                let za = (alpha - Complex.create r.value 0.0) / width
+                let zb = (alpha + Complex.create r.value 0.0) / width
+                Complex.create 0.0 (sqrt System.Math.PI * f.value * wp2) / (Complex.create 2.0 0.0 * alpha * width) * (faddeeva za + faddeeva zb)
             let interband =
                 List.map2 (fun (f, r, d) s -> oscillator f r d s) (List.zip3 c.strength c.resonance c.damping) c.broadening
                 |> List.fold (+) Complex.Zero

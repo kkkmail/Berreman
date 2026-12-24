@@ -244,7 +244,7 @@ module BuiltinCatalogue =
         materialContentWithProvenance id name UserProvenance
 
     /// Returns the catalogue Glass category under the supplied user identity (spec 0050 S3.3).
-    let userCategoryContent (id : CategoryId) (name : CategoryName) : LibraryEntryContent =
+    let userCategoryContent (id : CategoryId) (name : EntryName) : LibraryEntryContent =
         let glass = category CategoryIds.glass
         let entry =
             {

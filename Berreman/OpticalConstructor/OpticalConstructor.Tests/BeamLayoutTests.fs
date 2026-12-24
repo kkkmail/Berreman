@@ -60,37 +60,37 @@ module BeamLayoutTests =
 
     [<Fact>]
     let ``a tilted element is entered on its front face, crossed by Snell's law, and left areParallel and shifted`` () =
-        let centre = Vector3.create 0.0 0.0 0.0
+        let centre = Vector3.zero
         let d = centralRayDirection
         let h = 0.025
         let theta1 = 30.0 * Math.PI / 180.0
-        let n = Vector3.create (cos theta1) (sin theta1) 0.0
+        let n = Vector3.create (VectorScalar (cos theta1)) (VectorScalar (sin theta1)) VectorScalar.zero
         let c = RayModel.crossElement centre d n (h * 1.0<meter>)
         // The entry is on the FRONT face plane and on the incoming line through the centre; the exit on
         // the BACK face plane.
         Assert.True(close (((sub c.entry centre).dot n).value) -h, "entry on the front face")
         Assert.True(close (((sub c.exit centre).dot n).value) h, "exit on the back face")
-        Assert.True(close ((sub c.entry centre).cross d).norm 0.0, "entry on the incoming line through the centre")
+        Assert.True(close ((sub c.entry centre).cross d).norm.value 0.0, "entry on the incoming line through the centre")
         // Inside: Snell with n = 1.0 → 1.5; the run entry → exit follows the inside direction.
         let theta2 = acos ((c.inside.dot n).value)
         Assert.True(close (sin theta1) (RayModel.refractiveIndexInside.value * sin theta2), "Snell's law inside")
         Assert.True(areParallel (sub c.exit c.entry) c.inside, "the inside run follows the refracted direction")
         // Out: areParallel to the incoming ray, laterally shifted by t·sin(θ1 − θ2) / cos θ2 (t = 2h).
         Assert.True(areParallel c.transmitted d, "the exit ray is areParallel to the incoming ray")
-        let shift = ((sub c.exit centre).cross d).norm
+        let shift = ((sub c.exit centre).cross d).norm.value
         Assert.True(abs (shift - 2.0 * h * sin (theta1 - theta2) / cos theta2) < 1.0e-12, $"lateral shift {shift}")
         // The reflected ray leaves the entry at the mirror angle: equal angles to the normal.
         Assert.True(close ((c.reflected.dot n).value) (-((d.dot n).value)), "angle of reflection = angle of incidence")
 
     [<Fact>]
     let ``a zero-depth element is crossed at its centre and normal incidence goes straight through`` () =
-        let centre = Vector3.create 0.3 -0.2 0.0
-        let thin = RayModel.crossElement centre centralRayDirection (Vector3.create 1.0 1.0 0.0) 0.0<meter>
+        let centre = Vector3.create (VectorScalar 0.3) (VectorScalar -0.2) VectorScalar.zero
+        let thin = RayModel.crossElement centre centralRayDirection (Vector3.create (VectorScalar 1.0) (VectorScalar 1.0) VectorScalar.zero) 0.0<meter>
         Assert.Equal(centre, thin.entry)
         Assert.Equal(centre, thin.exit)
         let square = RayModel.crossElement centre centralRayDirection centralRayDirection 0.025<meter>
         Assert.True(areParallel square.inside centralRayDirection && areParallel square.transmitted centralRayDirection)
-        Assert.True(close square.exit.y centre.y, "no lateral shift at normal incidence")
+        Assert.True(close square.exit.y.value centre.y.value, "no lateral shift at normal incidence")
 
     // --- the layout: three segments for every element -----------------------------------------
 
@@ -118,7 +118,7 @@ module BeamLayoutTests =
         Assert.False(areParallel (insideDir (sampleScene 15.0)) (insideDir (sampleScene 60.0)), "the inside run follows R2")
         let outOfPlane = [ el "src" LightSource -1.0; transmitting (tiltedOut 25.0 (el "s" Sample 0.0)); el "det" Detector 1.0 ]
         Assert.True(areParallel (lastDir outOfPlane) centralRayDirection, "exit beam after an R3 tilt")
-        Assert.True(abs (insideDir outOfPlane).z > 1.0e-3, "the inside run leaves the table plane under R3")
+        Assert.True(abs (insideDir outOfPlane).z.value > 1.0e-3, "the inside run leaves the table plane under R3")
 
     [<Fact>]
     let ``the drawn incidence is the angle between an element's drawn face normal and its arriving beam`` () =
@@ -141,14 +141,14 @@ module BeamLayoutTests =
         // The last segment ends ON the detector's front face — nothing is drawn past it.
         let scene = layout (sampleScene 0.0)
         let det = placedOf "det" scene
-        Assert.True(close (List.last scene.segments).finish.x (det.centre.x - 0.025), "the beam ends at the detector's face")
+        Assert.True(close (List.last scene.segments).finish.x.value (det.centre.x.value - 0.025), "the beam ends at the detector's face")
 
     [<Fact>]
     let ``a mirror reflects off its drawn front face and the downstream detector snaps onto the reflected ray`` () =
         let scene = layout [ el "src" LightSource -1.0; tilted 45.0 (el "m" FlatMirror 0.0); el "det" Detector 0.5 ]
         let det = placedOf "det" scene
         match det.incoming with
-        | Some dir -> Assert.True(close dir.x 0.0 && close (abs dir.y) 1.0, $"the detector is on the reflected ray ({dir.x}, {dir.y})")
+        | Some dir -> Assert.True(close dir.x.value 0.0 && close (abs dir.y.value) 1.0, $"the detector is on the reflected ray ({dir.x.value}, {dir.y.value})")
         | None -> Assert.Fail("the detector must receive a beam")
         Assert.Equal<PathStep list>(
             [ { element = Library.ElementId "src"; branch = BeamTree.TransmittedBeam }
@@ -167,7 +167,7 @@ module BeamLayoutTests =
         match rdet.incoming with
         | Some dir -> Assert.True(areParallel dir crossing.reflected, "the detector receives the sample's reflected ray")
         | None -> Assert.Fail("the reflected detector must receive a beam")
-        Assert.True(close ((sub rdet.centre crossing.entry).cross crossing.reflected).norm 0.0, "its centre is on the reflected ray")
+        Assert.True(close ((sub rdet.centre crossing.entry).cross crossing.reflected).norm.value 0.0, "its centre is on the reflected ray")
         Assert.Contains({ element = Library.ElementId "s"; branch = BeamTree.ReflectedBeam }, rdet.path)
         // The main detector still receives the TRANSMITTED beam.
         Assert.Contains({ element = Library.ElementId "s"; branch = BeamTree.TransmittedBeam }, (placedOf "det" scene).path)
@@ -176,7 +176,7 @@ module BeamLayoutTests =
     let ``a reflected ray with nothing on it is still drawn, open-ended, so there is something to attach to`` () =
         let scene = layout (bothScene 30.0)
         // EmitBoth sample: the reflected stub is drawn too (free-space run of openBeamLength off the entry).
-        let stubs = scene.segments |> List.filter (fun s -> s.kind = InFreeSpace && close (sub s.finish s.start).norm (openBeamLength / 1.0<meter>))
+        let stubs = scene.segments |> List.filter (fun s -> s.kind = InFreeSpace && close (sub s.finish s.start).norm.value (openBeamLength / 1.0<meter>))
         Assert.Single(stubs) |> ignore
         Assert.False(areParallel (dirOf (List.head stubs)) centralRayDirection, "the stub is the reflected ray")
 
@@ -187,7 +187,7 @@ module BeamLayoutTests =
 
     /// The free-space segments starting exactly at `start`.
     let private openFrom (start : Vector3) (scene : SceneLayout) : RaySegment list =
-        scene.segments |> List.filter (fun s -> s.kind = InFreeSpace && close (sub s.start start).norm 0.0)
+        scene.segments |> List.filter (fun s -> s.kind = InFreeSpace && close (sub s.start start).norm.value 0.0)
 
     [<Fact>]
     let ``a back-reflection stops on the element it travels back to, never running through it`` () =
@@ -213,14 +213,14 @@ module BeamLayoutTests =
             | None -> p.centre
         // LP2 reflects straight back: its open ray ends ON the sample's back face — at the sample's exit point —
         // so it lies exactly on the outgoing ray and never shows past the sample (the operator's 004 stray).
-        let backFromLp2 = openFrom (entryOf "lp2") scene |> List.filter (fun s -> (dirOf s).x < 0.0)
+        let backFromLp2 = openFrom (entryOf "lp2") scene |> List.filter (fun s -> (dirOf s).x.value < 0.0)
         match backFromLp2 with
-        | [ s ] -> Assert.True(close (sub s.finish sampleExit).norm 0.0, $"LP2's back-reflection must end at the sample's exit, ended at ({s.finish.x}, {s.finish.y})")
+        | [ s ] -> Assert.True(close (sub s.finish sampleExit).norm.value 0.0, $"LP2's back-reflection must end at the sample's exit, ended at ({s.finish.x.value}, {s.finish.y.value})")
         | other -> Assert.Fail($"expected one back-reflection from LP2, got %d{List.length other}")
         // LP1 reflects straight back to the SOURCE: its open ray ends on the source's front face.
         let sourceFace = -1.0 + 5.0 * 0.08 / 2.0
-        match openFrom (entryOf "lp1") scene |> List.filter (fun s -> (dirOf s).x < 0.0) with
-        | [ s ] -> Assert.True(close s.finish.x sourceFace, $"LP1's back-reflection must end on the source's face, ended at x = {s.finish.x}")
+        match openFrom (entryOf "lp1") scene |> List.filter (fun s -> (dirOf s).x.value < 0.0) with
+        | [ s ] -> Assert.True(close s.finish.x.value sourceFace, $"LP1's back-reflection must end on the source's face, ended at x = {s.finish.x.value}")
         | other -> Assert.Fail($"expected one back-reflection from LP1, got %d{List.length other}")
 
     [<Fact>]
@@ -230,16 +230,16 @@ module BeamLayoutTests =
         let detectorFace = 1.0 - 5.0 * 0.01 / 2.0
         for s in scene.segments do
             for p in [ s.start; s.finish ] do
-                Assert.True(p.x >= sourceFace - tol, $"a ray reaches x = {p.x}, behind the source's face")
-                Assert.True(p.x <= detectorFace + tol, $"a ray reaches x = {p.x}, past the detector's face")
+                Assert.True(p.x.value >= sourceFace - tol, $"a ray reaches x = {p.x.value}, behind the source's face")
+                Assert.True(p.x.value <= detectorFace + tol, $"a ray reaches x = {p.x.value}, past the detector's face")
 
     [<Fact>]
     let ``an open ray with nothing in its way is drawn at its full open length`` () =
         // The sample's reflected ray (R2 = -50°) climbs away from every element.
         let scene = layout (operatorScene ())
-        let up = scene.segments |> List.filter (fun s -> s.kind = InFreeSpace && (dirOf s).y > 0.5)
+        let up = scene.segments |> List.filter (fun s -> s.kind = InFreeSpace && (dirOf s).y.value > 0.5)
         match up with
-        | [ s ] -> Assert.True(close (sub s.finish s.start).norm (openBeamLength / 1.0<meter>))
+        | [ s ] -> Assert.True(close (sub s.finish s.start).norm.value (openBeamLength / 1.0<meter>))
         | other -> Assert.Fail($"expected the sample's one reflected ray, got %d{List.length other}")
 
     // --- the rotation pivot (spec 0046, a global option) ------------------------------------------
@@ -258,7 +258,7 @@ module BeamLayoutTests =
                 | PivotAtCentre -> RayModel.crossElement p.centre d n (e.halfDepth)
                 | PivotAtIncidentFace ->
                     // The incident face's middle: half a depth back from the centre, against the light.
-                    let halfDepthAlongLight = RayModel.centreBehindIncidentFace (Vector3.create 0.0 0.0 0.0) d n (e.halfDepth)
+                    let halfDepthAlongLight = RayModel.centreBehindIncidentFace Vector3.zero d n (e.halfDepth)
                     RayModel.crossElementThrough (sub p.centre halfDepthAlongLight) p.centre d n (e.halfDepth)
             crossing, p.centre
         | None -> failwith $"%s{id} must receive a beam"
@@ -270,10 +270,10 @@ module BeamLayoutTests =
             for r3 in [ 0.0; 20.0 ] do
                 let s = tiltedOut r3 (tilted r2 (el "s" Sample 0.0))
                 let crossing, _ = crossingOf PivotAtIncidentFace [ el "src" LightSource -1.0; transmitting s; el "det" Detector 1.0 ] "s"
-                Assert.True(close (sub crossing.entry (Vector3.create 0.0 0.0 0.0)).norm 0.0, $"R2 = %g{r2}, R3 = %g{r3}: entered at ({crossing.entry.x}, {crossing.entry.y}, {crossing.entry.z})")
+                Assert.True(close (sub crossing.entry Vector3.zero).norm.value 0.0, $"R2 = %g{r2}, R3 = %g{r3}: entered at ({crossing.entry.x.value}, {crossing.entry.y.value}, {crossing.entry.z.value})")
         // About its centre (the default), the entry slides off as the element tilts.
         let centred, _ = crossingOf PivotAtCentre [ el "src" LightSource -1.0; transmitting (tilted 40.0 (el "s" Sample 0.0)); el "det" Detector 1.0 ] "s"
-        Assert.False(close (sub centred.entry (Vector3.create 0.0 0.0 0.0)).norm 0.0, "about the centre the entry moves with the tilt")
+        Assert.False(close (sub centred.entry Vector3.zero).norm.value 0.0, "about the centre the entry moves with the tilt")
 
     [<Fact>]
     let ``about the incident face, a tilted element's exit is off the middle of its back face; at normal incidence it is on it`` () =
@@ -284,9 +284,9 @@ module BeamLayoutTests =
             let n = RayModel.faceNormal d (tilted r2 (el "s" Sample 0.0)).placement
             crossing.exit, RayModel.centreBehindIncidentFace centre d n 0.025<meter>
         let tiltedExit, tiltedMiddle = backFaceMiddle PivotAtIncidentFace 40.0
-        Assert.False(close (sub tiltedExit tiltedMiddle).norm 0.0, "a tilted element's exit is off its back face's middle")
+        Assert.False(close (sub tiltedExit tiltedMiddle).norm.value 0.0, "a tilted element's exit is off its back face's middle")
         let normalExit, normalMiddle = backFaceMiddle PivotAtIncidentFace 0.0
-        Assert.True(close (sub normalExit normalMiddle).norm 0.0, "at normal incidence the exit is the back face's middle")
+        Assert.True(close (sub normalExit normalMiddle).norm.value 0.0, "at normal incidence the exit is the back face's middle")
         // The ray still leaves parallel to the incoming beam.
         let scene = layoutWith PivotAtIncidentFace [ el "src" LightSource -1.0; transmitting (tilted 40.0 (el "s" Sample 0.0)); el "det" Detector 1.0 ]
         Assert.True(areParallel (dirOf (List.last scene.segments)) centralRayDirection)
@@ -295,7 +295,7 @@ module BeamLayoutTests =
     let ``about the incident face, a mirror reflects at its beam point, so the reflected ray leaves the same point at every tilt`` () =
         for r2 in [ 30.0; 45.0; 60.0 ] do
             let scene = layoutWith PivotAtIncidentFace [ el "src" LightSource -1.0; tilted r2 (el "m" FlatMirror 0.0); el "det" Detector 0.5 ]
-            let toDetector = scene.segments |> List.find (fun s -> close (sub s.start (Vector3.create 0.0 0.0 0.0)).norm 0.0)
+            let toDetector = scene.segments |> List.find (fun s -> close (sub s.start Vector3.zero).norm.value 0.0)
             Assert.False(areParallel (dirOf toDetector) centralRayDirection, $"R2 = %g{r2}: the ray leaves the mirror's beam point reflected")
 
     // --- detectors terminate their beam (spec 0046) -------------------------------------------------
@@ -308,7 +308,7 @@ module BeamLayoutTests =
         Assert.Equal(Unlit, (placedOf "det" scene).light)
         // No segment reaches past the first detector's face.
         for s in scene.segments do
-            Assert.True(s.finish.x <= -0.025 + tol && s.start.x <= -0.025 + tol, $"a ray reaches x = {max s.start.x s.finish.x}, behind the first detector")
+            Assert.True(s.finish.x.value <= -0.025 + tol && s.start.x.value <= -0.025 + tol, $"a ray reaches x = {max s.start.x.value s.finish.x.value}, behind the first detector")
         // Only the lit detector captures.
         let detectors = [ Library.ElementId "det2"; Library.ElementId "det" ]
         Assert.Equal<BeamTree.BeamBranch list>([ BeamTree.TransmittedBeam ], detectedBranches scene detectors (Library.ElementId "s") [ Library.ElementId "s" ])

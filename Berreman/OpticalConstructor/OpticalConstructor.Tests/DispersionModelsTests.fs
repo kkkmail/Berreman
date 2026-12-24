@@ -29,13 +29,13 @@ module DispersionModelsTests =
         seq { for i in 0..2 do for j in 0..2 -> closeC tol e1.[i, j] e2.[i, j] } |> Seq.forall id
 
     /// A non-dispersive constant-index model (no thermo-optic).
-    let private cnk n k = ConstantNK { n = n; k = k; wavelengthUnit = Nanometer; thermoOptic = None }
+    let private cnk n k = ConstantNK { n = CoefficientValue n; k = CoefficientValue k; wavelengthUnit = Nanometer; thermoOptic = None }
 
     [<Fact>]
     let ``AC-D4 evaluate Sellmeier reproduces the analytic closure at three wavelengths`` () =
         // Reuses the engine closure shape: read WaveLength.value, normalise to the
         // record's unit, apply n^2 = 1 + Σ bᵢ λ²/(λ² − cᵢ).
-        let model = Sellmeier { b = [ 1.04 ]; c = [ 0.006 ]; wavelengthUnit = Micrometer; thermoOptic = None }
+        let model = Sellmeier { b = [ CoefficientValue 1.04 ]; c = [ CoefficientValue 0.006 ]; wavelengthUnit = Micrometer; thermoOptic = None }
         let f = model.evaluate
         for lamUm in [ 0.4; 0.5; 0.6 ] do
             let w = toWaveLength Micrometer (UnitMagnitude lamUm)
@@ -96,7 +96,7 @@ module DispersionModelsTests =
     [<Fact>]
     let ``AC-D8 Some thermoOptic applies first-order dndT correction at operating T`` () =
         let th = { dndT = 1.0e-4<1/K>; referenceTemperature = 293.15<K> }
-        let model = ConstantNK { n = 2.0; k = 0.05; wavelengthUnit = Nanometer; thermoOptic = Some th }
+        let model = ConstantNK { n = CoefficientValue 2.0; k = CoefficientValue 0.05; wavelengthUnit = Nanometer; thermoOptic = Some th }
         let w = WaveLength.nm 500.0<nm>
         let got = (evaluateAt 343.15<K> model w).value
         let expectedReal = 2.0 + 1.0e-4 * 50.0 // dndT·(T − ref) = 1e-4 · 50 = 5e-3
@@ -110,8 +110,8 @@ module DispersionModelsTests =
         let model =
             Sellmeier
                 {
-                    b = [ 1.04 ]
-                    c = [ 0.006 ]
+                    b = [ CoefficientValue 1.04 ]
+                    c = [ CoefficientValue 0.006 ]
                     wavelengthUnit = Micrometer
                     thermoOptic = Some { dndT = 1.0e-4<1/K>; referenceTemperature = 293.15<K> }
                 }
@@ -206,8 +206,8 @@ module DispersionModelsTests =
         let model =
             Sellmeier
                 {
-                    b = [ 1.03961212; 0.231792344; 1.01046945 ]
-                    c = [ 0.00600069867; 0.0200179144; 103.560653 ]
+                    b = [ CoefficientValue 1.03961212; CoefficientValue 0.231792344; CoefficientValue 1.01046945 ]
+                    c = [ CoefficientValue 0.00600069867; CoefficientValue 0.0200179144; CoefficientValue 103.560653 ]
                     wavelengthUnit = Micrometer
                     thermoOptic = None
                 }
@@ -220,12 +220,12 @@ module DispersionModelsTests =
     let ``AC-B5 Sellmeier lowering matches evaluate on the grid (electron-volt abscissa)`` () =
         // Reciprocal abscissa a = k/x: each oscillator collapses to the single
         // inverse term Bᵢ·k²/(k² − cᵢ·x²).
-        let model = Sellmeier { b = [ 1.0 ]; c = [ 0.5 ]; wavelengthUnit = ElectronVolt; thermoOptic = None }
+        let model = Sellmeier { b = [ CoefficientValue 1.0 ]; c = [ CoefficientValue 0.5 ]; wavelengthUnit = ElectronVolt; thermoOptic = None }
         assertLoweringMatchesEvaluate 1e-8 model
 
     [<Fact>]
     let ``AC-B5 Cauchy lowering is RealNK Laurent terms and matches evaluate on the grid`` () =
-        let model = Cauchy { a = 1.5046; b = 0.0042; c = 0.00003; wavelengthUnit = Micrometer; thermoOptic = None }
+        let model = Cauchy { a = CoefficientValue 1.5046; b = CoefficientValue 0.0042; c = CoefficientValue 0.00003; wavelengthUnit = Micrometer; thermoOptic = None }
         match model.toEpsAxis with
         | RealNK { nFormula = _; kFormula = k } -> Assert.True(List.isEmpty k.terms, "k must be the zero formula")
         | other -> Assert.Fail($"Cauchy must lower to RealNK, got {other}")
@@ -234,7 +234,7 @@ module DispersionModelsTests =
     [<Fact>]
     let ``AC-B5 Cauchy lowering matches evaluate on the grid (electron-volt abscissa)`` () =
         // a = k/x turns the Laurent form A + B/a² + C/a⁴ into a plain polynomial in x.
-        let model = Cauchy { a = 1.4; b = 0.5; c = 0.02; wavelengthUnit = ElectronVolt; thermoOptic = None }
+        let model = Cauchy { a = CoefficientValue 1.4; b = CoefficientValue 0.5; c = CoefficientValue 0.02; wavelengthUnit = ElectronVolt; thermoOptic = None }
         assertLoweringMatchesEvaluate 1e-9 model
 
     [<Fact>]
@@ -251,10 +251,10 @@ module DispersionModelsTests =
         let model =
             Lorentz
                 {
-                    epsInf = 2.25
-                    strength = [ 2.0 ]
-                    resonance = [ 0.25 ]
-                    damping = [ 0.05 ]
+                    epsInf = CoefficientValue 2.25
+                    strength = [ CoefficientValue 2.0 ]
+                    resonance = [ CoefficientValue 0.25 ]
+                    damping = [ CoefficientValue 0.05 ]
                     wavelengthUnit = Micrometer
                     thermoOptic = None
                 }
@@ -267,10 +267,10 @@ module DispersionModelsTests =
         let model =
             Lorentz
                 {
-                    epsInf = 1.5
-                    strength = [ 1.5; 0.8 ]
-                    resonance = [ 4.0; 6.5 ]
-                    damping = [ 0.3; 0.6 ]
+                    epsInf = CoefficientValue 1.5
+                    strength = [ CoefficientValue 1.5; CoefficientValue 0.8 ]
+                    resonance = [ CoefficientValue 4.0; CoefficientValue 6.5 ]
+                    damping = [ CoefficientValue 0.3; CoefficientValue 0.6 ]
                     wavelengthUnit = ElectronVolt
                     thermoOptic = None
                 }
@@ -282,10 +282,10 @@ module DispersionModelsTests =
         let model =
             Lorentz
                 {
-                    epsInf = 2.0
-                    strength = [ 1.0 ]
-                    resonance = [ 2.0 ]
-                    damping = [ 4.0 ]
+                    epsInf = CoefficientValue 2.0
+                    strength = [ CoefficientValue 1.0 ]
+                    resonance = [ CoefficientValue 2.0 ]
+                    damping = [ CoefficientValue 4.0 ]
                     wavelengthUnit = ElectronVolt
                     thermoOptic = None
                 }
@@ -296,9 +296,9 @@ module DispersionModelsTests =
         let model =
             Drude
                 {
-                    epsInf = 1.0
-                    plasmaFrequency = 9.0
-                    dampingFrequency = 0.05
+                    epsInf = CoefficientValue 1.0
+                    plasmaFrequency = CoefficientValue 9.0
+                    dampingFrequency = CoefficientValue 0.05
                     wavelengthUnit = ElectronVolt
                     thermoOptic = None
                 }
@@ -309,9 +309,9 @@ module DispersionModelsTests =
         let model =
             Drude
                 {
-                    epsInf = 1.0
-                    plasmaFrequency = 9.0
-                    dampingFrequency = 0.0
+                    epsInf = CoefficientValue 1.0
+                    plasmaFrequency = CoefficientValue 9.0
+                    dampingFrequency = CoefficientValue 0.0
                     wavelengthUnit = ElectronVolt
                     thermoOptic = None
                 }
@@ -320,11 +320,11 @@ module DispersionModelsTests =
     /// The Tauc-Lorentz set the transcendental lowering facts share, a fresh record on every call.
     let private taucLorentzCoefficients () : TaucLorentzCoefficients =
         {
-            epsInf = 1.5
-            amplitude = 100.0
-            resonance = 3.5
-            broadening = 0.8
-            bandGap = 2.2
+            epsInf = CoefficientValue 1.5
+            amplitude = CoefficientValue 100.0
+            resonance = CoefficientValue 3.5
+            broadening = CoefficientValue 0.8
+            bandGap = CoefficientValue 2.2
             wavelengthUnit = ElectronVolt
             thermoOptic = None
         }
@@ -332,10 +332,10 @@ module DispersionModelsTests =
     /// The Gaussian-oscillator set the transcendental lowering facts share, a fresh record on every call.
     let private gaussianOscillatorCoefficients () : GaussianOscillatorCoefficients =
         {
-            epsInf = 2.0
-            amplitude = 0.5
-            energy = 2.5
-            broadening = 0.4
+            epsInf = CoefficientValue 2.0
+            amplitude = CoefficientValue 0.5
+            energy = CoefficientValue 2.5
+            broadening = CoefficientValue 0.4
             wavelengthUnit = ElectronVolt
             thermoOptic = None
         }
@@ -383,11 +383,11 @@ module DispersionModelsTests =
         assertLowersToEqualData
             "Tauc-Lorentz"
             (fun () -> TaucLorentz (taucLorentzCoefficients ()))
-            (TaucLorentz { (taucLorentzCoefficients ()) with bandGap = 2.4 })
+            (TaucLorentz { (taucLorentzCoefficients ()) with bandGap = CoefficientValue 2.4 })
         assertLowersToEqualData
             "Gaussian oscillator"
             (fun () -> GaussianOscillator (gaussianOscillatorCoefficients ()))
-            (GaussianOscillator { (gaussianOscillatorCoefficients ()) with energy = 2.7 })
+            (GaussianOscillator { (gaussianOscillatorCoefficients ()) with energy = CoefficientValue 2.7 })
 
     [<Fact>]
     let ``AC-B5 SumOfTerms is the identity under toEpsAxis and evaluates through complexIndex`` () =
@@ -397,7 +397,7 @@ module DispersionModelsTests =
         let axis =
             RealNK
                 {
-                    nFormula = { terms = [ { lambda = 0.0; coefficients = [| 1.7; 0.1 |]; power = 1; multiplier = 1.0 } ]; wavelengthScale = 1.0e-6<meter> }
+                    nFormula = { terms = [ { lambda = CoefficientValue 0.0; coefficients = [| CoefficientValue 1.7; CoefficientValue 0.1 |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 } ]; wavelengthScale = 1.0e-6<meter> }
                     kFormula = { terms = []; wavelengthScale = 1.0e-6<meter> }
                 }
         let model = SumOfTerms axis
@@ -413,18 +413,18 @@ module DispersionModelsTests =
         match (cnk 2.0 0.1).toEpsValue with
         | EpsWithoutDispValue (IsotropicAbsorbing _) -> ()
         | other -> Assert.Fail($"ConstantNK must become the constant value, got {other}")
-        let sellmeier = Sellmeier { b = [ 1.04 ]; c = [ 0.006 ]; wavelengthUnit = Micrometer; thermoOptic = None }
+        let sellmeier = Sellmeier { b = [ CoefficientValue 1.04 ]; c = [ CoefficientValue 0.006 ]; wavelengthUnit = Micrometer; thermoOptic = None }
         match sellmeier.toEpsValue with
         | EpsWithDispValue (IsotropicDispersive [ _ ]) -> ()
         | other -> Assert.Fail($"a lowerable model must become one isotropic segment, got {other}")
         let tl =
             TaucLorentz
                 {
-                    epsInf = 1.5
-                    amplitude = 100.0
-                    resonance = 3.5
-                    broadening = 0.8
-                    bandGap = 2.2
+                    epsInf = CoefficientValue 1.5
+                    amplitude = CoefficientValue 100.0
+                    resonance = CoefficientValue 3.5
+                    broadening = CoefficientValue 0.8
+                    bandGap = CoefficientValue 2.2
                     wavelengthUnit = ElectronVolt
                     thermoOptic = None
                 }
@@ -436,7 +436,7 @@ module DispersionModelsTests =
 
     [<Fact>]
     let ``AC-B5 toOpticalProperties routes a lowerable model through the serializable tree`` () =
-        let model = Sellmeier { b = [ 1.04 ]; c = [ 0.006 ]; wavelengthUnit = Micrometer; thermoOptic = None }
+        let model = Sellmeier { b = [ CoefficientValue 1.04 ]; c = [ CoefficientValue 0.006 ]; wavelengthUnit = Micrometer; thermoOptic = None }
         let op = model.toOpticalProperties
         let f = model.evaluate
         for w in visibleGrid do
@@ -455,11 +455,11 @@ module DispersionModelsTests =
     /// Eg = 0.906 eV over 0.6–5 eV), a fresh record on every call.
     let private forouhiBloomerASiCoefficients () : ForouhiBloomerCoefficients =
         {
-            nInf = sqrt 3.453
-            a = 0.865
-            b = 6.703
-            c = 13.237
-            bandGap = 0.906
+            nInf = CoefficientValue (sqrt 3.453)
+            a = CoefficientValue 0.865
+            b = CoefficientValue 6.703
+            c = CoefficientValue 13.237
+            bandGap = CoefficientValue 0.906
             wavelengthUnit = ElectronVolt
             thermoOptic = None
         }
@@ -471,13 +471,13 @@ module DispersionModelsTests =
     /// record on every call.
     let private brendelBormannGoldCoefficients () : BrendelBormannCoefficients =
         {
-            plasmaFrequency = 9.03
-            intrabandStrength = 0.770
-            intrabandDamping = 0.050
-            strength = [ 0.054; 0.050; 0.312; 0.719; 1.648 ]
-            resonance = [ 0.218; 2.885; 4.069; 6.137; 27.97 ]
-            damping = [ 0.074; 0.035; 0.083; 0.125; 0.179 ]
-            broadening = [ 0.742; 0.349; 0.830; 1.246; 1.795 ]
+            plasmaFrequency = CoefficientValue 9.03
+            intrabandStrength = CoefficientValue 0.770
+            intrabandDamping = CoefficientValue 0.050
+            strength = [ CoefficientValue 0.054; CoefficientValue 0.050; CoefficientValue 0.312; CoefficientValue 0.719; CoefficientValue 1.648 ]
+            resonance = [ CoefficientValue 0.218; CoefficientValue 2.885; CoefficientValue 4.069; CoefficientValue 6.137; CoefficientValue 27.97 ]
+            damping = [ CoefficientValue 0.074; CoefficientValue 0.035; CoefficientValue 0.083; CoefficientValue 0.125; CoefficientValue 0.179 ]
+            broadening = [ CoefficientValue 0.742; CoefficientValue 0.349; CoefficientValue 0.830; CoefficientValue 1.246; CoefficientValue 1.795 ]
             wavelengthUnit = ElectronVolt
             thermoOptic = None
         }
@@ -528,9 +528,9 @@ module DispersionModelsTests =
         let bb =
             BrendelBormann
                 {
-                    plasmaFrequency = 9.03
-                    intrabandStrength = 0.770
-                    intrabandDamping = 0.050
+                    plasmaFrequency = CoefficientValue 9.03
+                    intrabandStrength = CoefficientValue 0.770
+                    intrabandDamping = CoefficientValue 0.050
                     strength = []
                     resonance = []
                     damping = []
@@ -541,9 +541,9 @@ module DispersionModelsTests =
         let drude =
             Drude
                 {
-                    epsInf = 1.0
-                    plasmaFrequency = sqrt 0.770 * 9.03
-                    dampingFrequency = 0.050
+                    epsInf = CoefficientValue 1.0
+                    plasmaFrequency = CoefficientValue (sqrt 0.770 * 9.03)
+                    dampingFrequency = CoefficientValue 0.050
                     wavelengthUnit = ElectronVolt
                     thermoOptic = None
                 }
@@ -562,23 +562,23 @@ module DispersionModelsTests =
         let bb =
             BrendelBormann
                 {
-                    plasmaFrequency = 5.0
-                    intrabandStrength = 0.0
-                    intrabandDamping = 0.06
-                    strength = [ 0.4 ]
-                    resonance = [ 3.1 ]
-                    damping = [ 0.35 ]
-                    broadening = [ 1.0e-3 ]
+                    plasmaFrequency = CoefficientValue 5.0
+                    intrabandStrength = CoefficientValue 0.0
+                    intrabandDamping = CoefficientValue 0.06
+                    strength = [ CoefficientValue 0.4 ]
+                    resonance = [ CoefficientValue 3.1 ]
+                    damping = [ CoefficientValue 0.35 ]
+                    broadening = [ CoefficientValue 1.0e-3 ]
                     wavelengthUnit = ElectronVolt
                     thermoOptic = None
                 }
         let lorentz =
             Lorentz
                 {
-                    epsInf = 1.0
-                    strength = [ 0.4 * 5.0 * 5.0 ]
-                    resonance = [ 3.1 ]
-                    damping = [ 0.35 ]
+                    epsInf = CoefficientValue 1.0
+                    strength = [ CoefficientValue (0.4 * 5.0 * 5.0) ]
+                    resonance = [ CoefficientValue 3.1 ]
+                    damping = [ CoefficientValue 0.35 ]
                     wavelengthUnit = ElectronVolt
                     thermoOptic = None
                 }
@@ -615,9 +615,9 @@ module DispersionModelsTests =
         assertLowersToEqualData
             "Forouhi-Bloomer"
             (fun () -> ForouhiBloomer (forouhiBloomerASiCoefficients ()))
-            (ForouhiBloomer { (forouhiBloomerASiCoefficients ()) with bandGap = 1.0 })
+            (ForouhiBloomer { (forouhiBloomerASiCoefficients ()) with bandGap = CoefficientValue 1.0 })
         let gold = brendelBormannGoldCoefficients ()
         assertLowersToEqualData
             "Brendel-Bormann"
             (fun () -> BrendelBormann (brendelBormannGoldCoefficients ()))
-            (BrendelBormann { gold with broadening = List.updateAt 0 0.8 gold.broadening })
+            (BrendelBormann { gold with broadening = List.updateAt 0 (CoefficientValue 0.8) gold.broadening })

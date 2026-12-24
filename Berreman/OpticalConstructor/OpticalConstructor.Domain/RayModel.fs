@@ -69,8 +69,7 @@ module RayModel =
         Vector3.create (a.x - b.x) (a.y - b.y) (a.z - b.z)
 
     let private scale (factor : VectorScalar) (a : Vector3) : Vector3 =
-        let s = factor.value
-        Vector3.create (s * a.x) (s * a.y) (s * a.z)
+        Vector3.create (factor * a.x) (factor * a.y) (factor * a.z)
 
     // --- The central ray and its 3-D geometry --------------------------------
 
@@ -239,7 +238,7 @@ module RayModel =
     /// element is bent (`ElementCrossing.inside`). A tilt (R2 ≠ 0 / R3 ≠ 0)
     /// therefore steers the reflected beam and never the transmitted one.
     let outgoingDirection (branch : BeamTree.BeamBranch) (incoming : Vector3) (p : ElementPlacement) : Vector3 =
-        let crossing = crossElement (Vector3.create 0.0 0.0 0.0) incoming (faceNormal incoming p) 0.0<meter>
+        let crossing = crossElement Vector3.zero incoming (faceNormal incoming p) 0.0<meter>
         match branch with
         | BeamTree.ReflectedBeam -> crossing.reflected
         | BeamTree.TransmittedBeam -> crossing.transmitted
@@ -361,7 +360,7 @@ module RayModel =
         let d = ray.direction.normalized
         let w = sub point ray.origin
         let proj = scale (w.dot d) d
-        (sub w proj).norm * 1.0<meter>
+        (sub w proj).norm.value * 1.0<meter>
 
     /// Remove a ray: every element sitting on `rayId` becomes orphaned (B.5.1). This
     /// is the SOLE orphaning operation — it covers both spec triggers: switching the

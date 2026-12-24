@@ -72,7 +72,7 @@ module LibraryFacetsTests =
         let categoryDef = materialFacets categories |> List.find (fun def -> def.key = materialCategoryKey)
         Assert.Equal<string list>([ "Semiconductor" ], extractedKeys categoryDef silicon)
 
-        let renamedName = CategoryName "Semiconductor from the caller"
+        let renamedName = EntryName "Semiconductor from the caller"
         let renamedCategories =
             categories
             |> List.map (fun category ->

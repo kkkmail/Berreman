@@ -35,8 +35,8 @@ Write-Fixture 'Berreman/Core/Core.fsproj' '<Project><ItemGroup><Compile Include=
 Write-Fixture 'Berreman/App/App.fsproj' '<Project><ItemGroup><Compile Include="App.fs" /><ProjectReference Include="../Core/Core.fsproj" /></ItemGroup></Project>'
 Write-Fixture 'Berreman/Independent/Independent.fsproj' '<Project><ItemGroup><Compile Include="Independent.fs" /></ItemGroup></Project>'
 Write-Fixture 'Berreman/UnitTests/UnitTests.fsproj' '<Project><ItemGroup><Compile Include="Test.fs" /><ProjectReference Include="../Core/Core.fsproj" /></ItemGroup></Project>'
-Write-Fixture 'Elevation/elevation-known-findings.json' '{"version":1,"findings":[]}'
 $source = Join-Path $PSScriptRoot 'Run-ElevationGate.ps1'
+[void][IO.Directory]::CreateDirectory((Join-Path $fixture 'Elevation'))
 Copy-Item -LiteralPath $source -Destination (Join-Path $fixture 'Elevation/Run-ElevationGate.ps1')
 Write-Fixture 'invoke.ps1' @'
 param([string] $CasePath)

@@ -523,7 +523,7 @@ module LibraryEntryFilesTests =
         let userCategory : MaterialCategory =
             {
                 id = CategoryId (Guid.Parse "1e7c5a3b-9d2f-4b8e-a6c0-3f5d7b9e1a2c")
-                name = CategoryName "Oxides"
+                name = EntryName "Oxides"
                 visibility = SelectableOnCreate
                 origin = UserCategory
             }

@@ -22,11 +22,11 @@ module PlacementTests =
         let p = ElementPlacement.create LinearPolarizer TablePoint.origin
         let { primaryNormal = n1; secondaryNormal = n2 } = orientedBasis p
         // N1 points along the central ray (+X) ...
-        Assert.True(close n1.x centralRayDirection.x && close n1.y centralRayDirection.y && close n1.z centralRayDirection.z,
-                    $"N1 = ({n1.x}, {n1.y}, {n1.z})")
+        Assert.True(close n1.x.value centralRayDirection.x.value && close n1.y.value centralRayDirection.y.value && close n1.z.value centralRayDirection.z.value,
+                    $"N1 = ({n1.x.value}, {n1.y.value}, {n1.z.value})")
         // ... and N2 points along the table normal (+Z).
-        Assert.True(close n2.x tableNormal.x && close n2.y tableNormal.y && close n2.z tableNormal.z,
-                    $"N2 = ({n2.x}, {n2.y}, {n2.z})")
+        Assert.True(close n2.x.value tableNormal.x.value && close n2.y.value tableNormal.y.value && close n2.z.value tableNormal.z.value,
+                    $"N2 = ({n2.x.value}, {n2.y.value}, {n2.z.value})")
 
     // --- AC-A2: default locks ----------------------------------------------
 
@@ -56,7 +56,7 @@ module PlacementTests =
         let raised = p |> withMoveLock TableZ MoveFree |> withPositionOn TableZ 0.2<meter>
         Assert.Equal(0.2<meter>, positionOn TableZ raised)
         let c = centreOf raised
-        Assert.True(close c.x -1.0 && close c.y 0.0 && close c.z 0.2, $"centre = ({c.x}, {c.y}, {c.z})")
+        Assert.True(close c.x.value -1.0 && close c.y.value 0.0 && close c.z.value 0.2, $"centre = ({c.x.value}, {c.y.value}, {c.z.value})")
         let shifted = raised |> withMoveLock TableY MoveFree |> withPositionOn TableY 0.3<meter>
         Assert.Equal(0.3<meter>, shifted.placementPoint.y)
         Assert.Equal(MoveLocked, moveLockOf TableX shifted)

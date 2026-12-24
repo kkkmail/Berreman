@@ -105,7 +105,7 @@ module TableRotationTests =
     [<Fact>]
     let ``a plain press - drag - release PANS the table (no rotation, no selection)`` () =
         let p0 = TableScene.center
-        let p1 : ScreenPoint = { sx = p0.sx + 150.0; sy = p0.sy + 80.0 }
+        let p1 : ScreenPoint = { sx = p0.sx + CanvasLength 150.0; sy = p0.sy + CanvasLength 80.0 }
         let m =
             TableRotationView.initTableRotation ()
             |> TableRotationView.updateTableRotation (TableRotationPointerDown p0)
@@ -123,7 +123,7 @@ module TableRotationTests =
             |> TableRotationView.updateTableRotation (TableRotationPointerDown TableScene.center)
             |> TableRotationView.updateTableRotation (TableRotationPointerUp TableScene.center)
         Assert.Equal(TableRotationTableSelected, selected.selection)
-        let far : ScreenPoint = { sx = 3.0; sy = 3.0 }
+        let far : ScreenPoint = { sx = CanvasLength 3.0; sy = CanvasLength 3.0 }
         let unselected =
             selected
             |> TableRotationView.updateTableRotation (TableRotationPointerDown far)
@@ -198,7 +198,7 @@ module TableRotationTests =
     let private withMouseHarness (inject : Window -> unit) : TableRotationModel =
         withMouseHarnessFrom (TableRotationView.initTableRotation ()) inject
 
-    let private at (sp : ScreenPoint) : Point = Point(sp.sx, sp.sy)
+    let private at (sp : ScreenPoint) : Point = Point(sp.sx.value, sp.sy.value)
 
     /// Select the table by a real click on its centre (rotation needs the table selected, #1).
     let private selectTable (w : Window) : unit =
@@ -239,7 +239,7 @@ module TableRotationTests =
     let ``a real click-and-drag PANS the table across the screen`` () =
         HeadlessSession.run (fun () ->
             let p0 = TableScene.center
-            let p1 : ScreenPoint = { sx = p0.sx + 160.0; sy = p0.sy + 70.0 }
+            let p1 : ScreenPoint = { sx = p0.sx + CanvasLength 160.0; sy = p0.sy + CanvasLength 70.0 }
             let model =
                 withMouseHarness (fun w ->
                     w.MouseDown(at p0, MouseButton.Left, RawInputModifiers.None)

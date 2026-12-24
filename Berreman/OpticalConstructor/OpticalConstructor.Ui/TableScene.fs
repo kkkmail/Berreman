@@ -13,12 +13,6 @@ open OpticalConstructor.Domain.Placement
 open OpticalConstructor.Domain.Table
 open OpticalConstructor.Domain.TableView
 
-/// A length on a scene canvas, in logical (device-independent) pixels.
-type CanvasLength =
-    | CanvasLength of float
-
-    member this.value = let (CanvasLength l) = this in l
-
 /// A mouse-wheel gesture's signed count of notches.
 type WheelNotches =
     | WheelNotches of int
@@ -42,7 +36,7 @@ module ScreenPointAvalonia =
 
     type ScreenPoint with
 
-        member this.toPoint : Point = Point(this.sx, this.sy)
+        member this.toPoint : Point = Point(this.sx.value, this.sy.value)
 
 /// The reusable optical-table scene (Spec 0027, task 012): the ONE standard table every test reuses
 /// instead of re-creating it. It is projected through a live `TableViewState` that is rotatable /
@@ -55,7 +49,7 @@ module TableScene =
     // The shared canvas geometry (every test draws into an 820×560 canvas at 200 px/m, table-centred).
     let canvasWidth : CanvasLength = CanvasLength 820.0
     let canvasHeight : CanvasLength = CanvasLength 560.0
-    let center : ScreenPoint = { sx = canvasWidth.value / 2.0; sy = canvasHeight.value / 2.0 }
+    let center : ScreenPoint = { sx = CanvasLength (canvasWidth.value / 2.0); sy = CanvasLength (canvasHeight.value / 2.0) }
     let pixelsPerMeter : PixelsPerMeter = PixelsPerMeter 200.0
 
     // ----- projection / hit-test -----
@@ -82,8 +76,8 @@ module TableScene =
     /// Pan the table view by the screen-space delta of a drag from `dragFrom` to `dragTo`.
     let panViewBy (dragFrom : ScreenPoint) (dragTo : ScreenPoint) (view : TableViewState) : TableViewState =
         { view with
-            panX = TablePan (view.panX.value + (dragTo.sx - dragFrom.sx))
-            panY = TablePan (view.panY.value + (dragTo.sy - dragFrom.sy)) }
+            panX = TablePan (view.panX.value + (dragTo.sx - dragFrom.sx).value)
+            panY = TablePan (view.panY.value + (dragTo.sy - dragFrom.sy).value) }
 
     // ----- drawing -----
 
@@ -138,7 +132,7 @@ module TableScene =
         let d = projectOnScene view RayModel.defaultDetectorPoint.toVector3
         let marker (sp : ScreenPoint) (c : Color) : IView =
             Ellipse.create [
-                Ellipse.left (sp.sx - 6.0); Ellipse.top (sp.sy - 6.0); Ellipse.width 12.0; Ellipse.height 12.0
+                Ellipse.left (sp.sx.value - 6.0); Ellipse.top (sp.sy.value - 6.0); Ellipse.width 12.0; Ellipse.height 12.0
                 Ellipse.fill (brush c); Ellipse.stroke (brush edgeColor); Ellipse.strokeThickness 1.0
             ] :> IView
         [ line s d rayColor (StrokeWidth 2.0); marker s sourceColor; marker d detectorColor ]

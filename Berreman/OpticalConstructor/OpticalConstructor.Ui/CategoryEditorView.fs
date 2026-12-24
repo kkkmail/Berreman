@@ -129,7 +129,7 @@ type CategoryEditorMsg =
     /// Begin an inline add — the step-4 `BeginAddCategory` (mints the id, a blank row).
     | BeginAdd
     /// A row's inline name box changed — the step-4 `SetCategoryName (id, newName)`.
-    | SetCategoryEditorName of categoryId : CategoryId * name : CategoryName
+    | SetCategoryEditorName of categoryId : CategoryId * name : EntryName
     /// Commit the row's add (new id) or rename (existing id) through the matching proxy verb.
     | SaveRow of categoryId : CategoryId
     /// The confirm-gated remove (arm, then confirm) — dispatches `removeCategory` on confirm.
@@ -258,7 +258,7 @@ let private handlers (dispatch : CategoryEditorMsg -> unit) : CategoryControls.C
         addCategory = fun () -> dispatch BeginAdd
         setCategoryName = fun key name ->
             match key.tryCategoryId with
-            | Some id -> dispatch (SetCategoryEditorName (id, name.toCategoryName))
+            | Some id -> dispatch (SetCategoryEditorName (id, name.toEntryName))
             | None -> ()
         saveCategory = withId SaveRow
         removeCategory = withId RemoveRow

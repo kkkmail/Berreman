@@ -110,12 +110,9 @@ declares from its `cwd` (the repo root when it declares none).
 - **The ELEV gates read the working tree.** The scoped `elevation` gate analyzes
   every product project that compiles a changed `.fs` (git status, untracked
   included) plus every project that references it, so run it **before** the
-  commit. A finding recorded in `Elevation/elevation-known-findings.json` does not
-  fail; a new one does, and **so does a recorded one that is gone** — a fix deletes
-  or lowers its entry in the same change. `ELEV-GATE: OK` is green.
-- The analyzers' rule configuration is `.elevation-analyzers.json`. **Never edit it,
-  never edit the analyzers, never add an entry to the known-findings list, never
-  re-record it.** ELEV004 is excluded in the command, not in the rules.
+  commit. **Every finding fails; no list lets one through.** `ELEV-GATE: OK` is green.
+- The analyzers' rule configuration is `.elevation-analyzers.json`. **Never edit it
+  and never edit the analyzers.** ELEV004 is excluded in the command, not in the rules.
 - Out of the ELEV scope by the analyzers' own configuration: the test projects and
   the vendored `MathNetNumerics/`.
 

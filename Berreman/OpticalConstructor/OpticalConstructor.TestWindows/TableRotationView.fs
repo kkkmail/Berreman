@@ -184,7 +184,7 @@ let private rotateView (axis : RotationControls.RotationAxis) (d : BarDegrees) (
 /// it never rotates; rotation stays the documented modifier+wheel gesture.
 let private panFrom (refPt : ScreenPoint) (pt : ScreenPoint) (m : TableRotationModel) : TableRotationModel =
     { m with
-        view = { m.view with panX = TablePan (m.view.panX.value + (pt.sx - refPt.sx)); panY = TablePan (m.view.panY.value + (pt.sy - refPt.sy)) }
+        view = { m.view with panX = TablePan (m.view.panX.value + (pt.sx - refPt.sx).value); panY = TablePan (m.view.panY.value + (pt.sy - refPt.sy).value) }
         drag = TableRotationPanning pt }
 
 /// The table is rotatable ONLY when it is selected (Spec 0027, task 006 #1): a rotation request

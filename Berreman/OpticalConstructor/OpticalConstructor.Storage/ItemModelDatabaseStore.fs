@@ -5,7 +5,6 @@ open OpticalConstructor.Domain.ItemModels
 open OpticalConstructor.Domain.LibraryEntryFiles
 open OpticalConstructor.Storage.Errors
 open OpticalConstructor.Storage.LibraryDatabaseStore
-open Softellect.Sys
 
 module ItemModelDatabaseStore =
 
@@ -13,7 +12,6 @@ module ItemModelDatabaseStore =
 
         /// The item-model store over the library database (spec 0050 S7.1): it serves built-in and user item models
         /// alike and saves user item models only, because a built-in arrives through the import seam (step 95).
-        [<ElevationBoundary(nameof StorageBoundary, "the SQLite item-model store (001 §C): every field is one LibraryDatabase.run over the entry-version rows")>]
         static member createInDatabase (database : LibraryDatabase) : ItemModelProxy =
             let storageResult (result : Result<'Outcome, StorageError>) : Result<'Outcome, ItemModelError> =
                 result |> Result.mapError (fun error -> ItemModelStoreUnavailableErr error.describe)

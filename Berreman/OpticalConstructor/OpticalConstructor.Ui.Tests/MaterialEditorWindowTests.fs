@@ -348,24 +348,24 @@ module MaterialEditorWindowTests =
     [<Fact>]
     let ``spec 0033 G7: SetSegmentModel stores new coefficients verbatim where a same-kind re-pick would not`` () =
         let st = applied [ SetDispersion DispersiveSegments ]
-        let ninefold = ConstantNK { n = 9.0; k = 0.0; wavelengthUnit = Nanometer; thermoOptic = None }
+        let ninefold = ConstantNK { n = CoefficientValue 9.0; k = CoefficientValue 0.0; wavelengthUnit = Nanometer; thermoOptic = None }
         // A same-kind ChooseSegmentModel keeps the segment's current (default) coefficients…
         let repick = applyOk (ChooseSegmentModel (SegmentIndex 0, ninefold)) st
         // …so a coefficient edit must use SetSegmentModel, which applies them verbatim.
         let edited = applyOk (SetSegmentModel (SegmentIndex 0, ninefold)) st
         match (List.head repick.segments).model1, (List.head edited.segments).model1 with
         | ConstantNK a, ConstantNK b ->
-            Assert.Equal(defaultRefractionIndex.value, a.n)
-            Assert.Equal(9.0, b.n)
+            Assert.Equal(defaultRefractionIndex.value, a.n.value)
+            Assert.Equal(CoefficientValue 9.0, b.n)
         | other -> Assert.Fail($"expected ConstantNK segments, got %A{other}")
 
     [<Fact>]
     let ``spec 0033 G7: modelParameters exposes and rebuilds each editable coefficient`` () =
-        let model = ConstantNK { n = 1.5; k = 0.0; wavelengthUnit = Nanometer; thermoOptic = None }
+        let model = ConstantNK { n = CoefficientValue 1.5; k = CoefficientValue 0.0; wavelengthUnit = Nanometer; thermoOptic = None }
         let ps = model.parameters
         Assert.Equal<ModelParameterKey list>([ ModelParameterKey "n"; ModelParameterKey "k" ], ps |> List.map (fun p -> p.key))
         match (ps |> List.find (fun p -> p.key = ModelParameterKey "n")).update (CoefficientValue 2.7) with
-        | ConstantNK c -> Assert.Equal(2.7, c.n)
+        | ConstantNK c -> Assert.Equal(CoefficientValue 2.7, c.n)
         | other -> Assert.Fail($"expected ConstantNK, got %A{other}")
 
     [<Fact>]

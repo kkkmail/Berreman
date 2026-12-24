@@ -157,15 +157,15 @@ module SchematicGeometryTests =
         // SystemView3D.beamDirection takes the solved ems as input and never solves.
         match SystemView3D.beamDirection BeamBranch.ReflectedBeam ems, ems.reflected.normal with
         | Some dir, Some n ->
-            Assert.Equal(n.x, dir.x, 12)
-            Assert.Equal(n.y, dir.y, 12)
-            Assert.Equal(n.z, dir.z, 12)
+            Assert.Equal(n.x, dir.x.value, 12)
+            Assert.Equal(n.y, dir.y.value, 12)
+            Assert.Equal(n.z, dir.z.value, 12)
         | _ -> Assert.Fail("the solved reflected beam must expose a unit direction")
 
     [<Fact>]
     let ``AC-J12 reflected and transmitted segments carry independent solved directions`` () =
         let ems = sampleNode.solve
-        let segments = SystemView3D.beamSegments { x = 0.0; y = 0.0; z = 0.0 } ems
+        let segments = SystemView3D.beamSegments { x = ViewportLength.zero; y = ViewportLength.zero; z = ViewportLength.zero } ems
         // Both branches are rendered, each tagged with its branch.
         let branches = segments |> List.map (fun s -> s.branch)
         Assert.Contains(BeamBranch.ReflectedBeam, branches)
@@ -175,7 +175,7 @@ module SchematicGeometryTests =
         let dirOf b = segments |> List.find (fun s -> s.branch = b) |> fun s -> s.direction
         let r = dirOf BeamBranch.ReflectedBeam
         let t = dirOf BeamBranch.TransmittedBeam
-        Assert.True(abs (r.z - t.z) > 1e-9 || abs (r.x - t.x) > 1e-9 || abs (r.y - t.y) > 1e-9)
+        Assert.True(abs (r.z.value - t.z.value) > 1e-9 || abs (r.x.value - t.x.value) > 1e-9 || abs (r.y.value - t.y.value) > 1e-9)
 
     [<Fact>]
     let ``AC-J12 computing viewport geometry writes no value back into the model`` () =

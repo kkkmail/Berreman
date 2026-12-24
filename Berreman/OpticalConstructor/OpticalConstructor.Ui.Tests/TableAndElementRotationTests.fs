@@ -30,13 +30,13 @@ module TableAndElementRotationTests =
     let private close (a : float) (b : float) : bool = abs (a - b) <= 1.0e-9
     let private elem (i : int) (m : TableAndElementRotationModel) : Setups.SetupSlot = List.item i m.elements
     let private deg (a : Angle) : float = a.degrees
-    let private d2 (a : ScreenPoint) (b : ScreenPoint) : float = sqrt ((a.sx - b.sx) ** 2.0 + (a.sy - b.sy) ** 2.0)
+    let private d2 (a : ScreenPoint) (b : ScreenPoint) : float = sqrt ((a.sx.value - b.sx.value) ** 2.0 + (a.sy.value - b.sy.value) ** 2.0)
 
     /// The on-screen projected centre of an element under a given view (mirrors the view's own
     /// private hit-test projection, using the public scale/centre).
     let private centreOf (view : TableViewState) (e : Setups.SetupSlot) : ScreenPoint =
         TableView.project OpticalConstructor.Ui.TableScene.pixelsPerMeter OpticalConstructor.Ui.TableScene.center view
-            (Vector3.create (e.placement.placementPoint.x / 1.0<meter>) (e.placement.placementPoint.y / 1.0<meter>) 0.0)
+            e.placement.placementPoint.toVector3
 
     /// A click (no drag) at a screen point.
     let private clickAt (sp : ScreenPoint) (m : TableAndElementRotationModel) : TableAndElementRotationModel =
@@ -141,10 +141,10 @@ module TableAndElementRotationTests =
         let centres = m.snappedCentres
         // The DETECTOR (index 1) is now OFF the straight +X ray (y ≠ 0) — the beam reflected off the mirror,
         // figured out from the mirror tracking REFLECTED light (not hardcoded).
-        Assert.True(abs (centres.[SceneElementIndex 1]).y > 1.0e-3, $"the detector snapped off the straight ray (y = {(centres.[SceneElementIndex 1]).y})")
+        Assert.True(abs (centres.[SceneElementIndex 1]).y.value > 1.0e-3, $"the detector snapped off the straight ray (y = {(centres.[SceneElementIndex 1]).y.value})")
         // A transmissive element (a polarizer) instead keeps the beam straight.
         let straight = SceneTestFixture.mainScene () |> updateTableAndElementRotation (AddElement LinearPolarizer)
-        Assert.True(abs ((straight.snappedCentres).[SceneElementIndex 1]).y < 1.0e-9, "a polarizer keeps the beam straight")
+        Assert.True(abs ((straight.snappedCentres).[SceneElementIndex 1]).y.value < 1.0e-9, "a polarizer keeps the beam straight")
 
     [<Fact>]
     let ``Main: tilting a mirror's R3 snaps downstream elements OUT of the table plane (z changes)`` () =
@@ -157,20 +157,20 @@ module TableAndElementRotationTests =
             |> updateTableAndElementRotation ToggleR3Lock                                       // unlock the mirror's R3
             |> updateTableAndElementRotation (RotSetAxis (RotationControls.R3, BarDegrees 30.0))
         let det = (m.snappedCentres).[SceneElementIndex 1]
-        Assert.True(abs det.z > 1.0e-3, $"the detector snapped out of the table plane (z = {det.z})")
+        Assert.True(abs det.z.value > 1.0e-3, $"the detector snapped out of the table plane (z = {det.z.value})")
         // In plane (no R3) the detector stays on the table (z = 0).
         let flat = SceneTestFixture.mainScene () |> updateTableAndElementRotation (AddElement FlatMirror) |> updateTableAndElementRotation (RotSetAxis (RotationControls.R2, BarDegrees 45.0))
-        Assert.True(abs ((flat.snappedCentres).[SceneElementIndex 1]).z < 1.0e-9, "an in-plane reflection keeps z = 0")
+        Assert.True(abs ((flat.snappedCentres).[SceneElementIndex 1]).z.value < 1.0e-9, "an in-plane reflection keeps z = 0")
 
     [<Fact>]
     let ``Main: a transmissive downstream element auto-orients to face the reflected beam`` () =
         let m = SceneTestFixture.mainScene () |> updateTableAndElementRotation (AddElement FlatMirror) |> updateTableAndElementRotation (RotSetAxis (RotationControls.R2, BarDegrees 45.0))
         let incoming = ((fst (m.mainSnap)).[SceneElementIndex 1]).incoming |> Option.get   // the reflected beam at the detector
-        Assert.True(abs incoming.y > 1.0e-3, "the beam at the detector is reflected (bent off +X)")
+        Assert.True(abs incoming.y.value > 1.0e-3, "the beam at the detector is reflected (bent off +X)")
         // The detector is drawn FACING that reflected beam (its N1 = the incoming direction), as in the test.
         let { primaryNormal = n1 } = orientedBasis (drawnPlacement m (SceneElementIndex 1))
-        Assert.True(abs (n1.x - incoming.x) < 1.0e-6 && abs (n1.y - incoming.y) < 1.0e-6 && abs (n1.z - incoming.z) < 1.0e-6,
-                    $"the detector faces the reflected beam (n1 = {n1.x}, {n1.y}, {n1.z})")
+        Assert.True(abs (n1.x.value - incoming.x.value) < 1.0e-6 && abs (n1.y.value - incoming.y.value) < 1.0e-6 && abs (n1.z.value - incoming.z.value) < 1.0e-6,
+                    $"the detector faces the reflected beam (n1 = {n1.x.value}, {n1.y.value}, {n1.z.value})")
         // Spec 0046: every element but the SOURCE (the ray root) is oriented on its beam — mirrors too,
         // so the face a ray reflects off is always the drawn one.
         Assert.False(LightSource.autoOrientsToBeam)
@@ -341,16 +341,16 @@ module TableAndElementRotationTests =
     let ``plain wheel zooms the table; a drag pans it; a click selects table or element`` () =
         let m0 = SceneTestFixture.staticScene ()
         Assert.True((updateTableAndElementRotation (Wheel (Set.empty, OpticalConstructor.Ui.WheelNotches 1)) m0).view.zoom.value > 1.0, "plain wheel zooms the table")
-        let dragged = m0 |> updateTableAndElementRotation (PointerDown OpticalConstructor.Ui.TableScene.center) |> updateTableAndElementRotation (PointerMove { sx = OpticalConstructor.Ui.TableScene.center.sx + 120.0; sy = OpticalConstructor.Ui.TableScene.center.sy + 40.0 }) |> updateTableAndElementRotation (PointerUp { sx = OpticalConstructor.Ui.TableScene.center.sx + 120.0; sy = OpticalConstructor.Ui.TableScene.center.sy + 40.0 })
+        let dragged = m0 |> updateTableAndElementRotation (PointerDown OpticalConstructor.Ui.TableScene.center) |> updateTableAndElementRotation (PointerMove { sx = OpticalConstructor.Ui.TableScene.center.sx + CanvasLength 120.0; sy = OpticalConstructor.Ui.TableScene.center.sy + CanvasLength 40.0 }) |> updateTableAndElementRotation (PointerUp { sx = OpticalConstructor.Ui.TableScene.center.sx + CanvasLength 120.0; sy = OpticalConstructor.Ui.TableScene.center.sy + CanvasLength 40.0 })
         Assert.True(close dragged.view.panX.value 120.0 && close dragged.view.panY.value 40.0, "a drag pans the table")
         // Click an element vs the empty plate vs off the plate entirely.
-        Assert.Equal(ElementSelected (SceneElementIndex 0), (clickAt { sx = OpticalConstructor.Ui.TableScene.center.sx - 100.0; sy = OpticalConstructor.Ui.TableScene.center.sy } m0).selection)   // element 0 at x=-0.5 → screen -100
-        Assert.Equal(TableSelected, (clickAt { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + 100.0 } m0).selection)        // on the plate (y≈0.5 m), clear of every element
-        Assert.Equal(NothingSelected, (clickAt { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + 200.0 } m0).selection)      // off the plate (y≈1.0 m > 0.6 m half-width) → unselects
+        Assert.Equal(ElementSelected (SceneElementIndex 0), (clickAt { sx = OpticalConstructor.Ui.TableScene.center.sx - CanvasLength 100.0; sy = OpticalConstructor.Ui.TableScene.center.sy } m0).selection)   // element 0 at x=-0.5 → screen -100
+        Assert.Equal(TableSelected, (clickAt { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + CanvasLength 100.0 } m0).selection)        // on the plate (y≈0.5 m), clear of every element
+        Assert.Equal(NothingSelected, (clickAt { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + CanvasLength 200.0 } m0).selection)      // off the plate (y≈1.0 m > 0.6 m half-width) → unselects
 
     [<Fact>]
     let ``clicking off the plate unselects the table, then rotation gestures are inert`` () =
-        let off = clickAt { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + 200.0 } (SceneTestFixture.staticScene ())   // init has the table selected
+        let off = clickAt { sx = OpticalConstructor.Ui.TableScene.center.sx; sy = OpticalConstructor.Ui.TableScene.center.sy + CanvasLength 200.0 } (SceneTestFixture.staticScene ())   // init has the table selected
         Assert.Equal(NothingSelected, off.selection)
         // Nothing selected ⇒ nothing to rotate (button delta and wheel both no-ops).
         let after = off |> updateTableAndElementRotation (RotateR1By (BarDegrees 15.0)) |> updateTableAndElementRotation (Wheel (Set.ofList [ ModShift ], OpticalConstructor.Ui.WheelNotches 1))
@@ -415,7 +415,7 @@ module TableAndElementRotationTests =
         window.Close()
         model
 
-    let private pt (sp : ScreenPoint) : Point = Point(sp.sx, sp.sy)
+    let private pt (sp : ScreenPoint) : Point = Point(sp.sx.value, sp.sy.value)
 
     /// A canvas point in WINDOW coordinates — the controls are docked above the canvas, so the canvas is
     /// offset down by the control-bar height; a selecting click must target the element's real position.
@@ -425,7 +425,7 @@ module TableAndElementRotationTests =
             |> Seq.tryPick (function :? Canvas as c -> Some c | _ -> None)
             |> Option.bind (fun c -> c.TranslatePoint(Point(0.0, 0.0), w) |> Option.ofNullable)
             |> Option.defaultValue (Point(0.0, 0.0))
-        Point(off.X + sp.sx, off.Y + sp.sy)
+        Point(off.X + sp.sx.value, off.Y + sp.sy.value)
 
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]
@@ -453,7 +453,7 @@ module TableAndElementRotationTests =
     [<Trait("Category", "ui-smoke")>]
     let ``a real drag pans the table`` () =
         HeadlessSession.run (fun () ->
-            let p1 : ScreenPoint = { sx = OpticalConstructor.Ui.TableScene.center.sx + 140.0; sy = OpticalConstructor.Ui.TableScene.center.sy + 60.0 }
+            let p1 : ScreenPoint = { sx = OpticalConstructor.Ui.TableScene.center.sx + CanvasLength 140.0; sy = OpticalConstructor.Ui.TableScene.center.sy + CanvasLength 60.0 }
             let m =
                 withMouseHarness (fun w ->
                     w.MouseDown(pt OpticalConstructor.Ui.TableScene.center, MouseButton.Left, RawInputModifiers.None)

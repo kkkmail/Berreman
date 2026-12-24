@@ -11,9 +11,28 @@ open Softellect.Sys
 
 module MaterialDatabaseStore =
 
+    type LibraryDbContext with
+
+        /// The latest rows of the active samples whose structure names the material (spec 0050 001 §C).
+        [<ElevationBoundary(nameof StorageBoundary, "EF Core compares the material's raw key column (spec 0050 001 §C)")>]
+        member private this.activeSampleRowsUsing (materialId : MaterialId) : LibraryEntryVersionRow list =
+            query
+                {
+                    for latest in this.LatestVersions do
+                    join row in this.EntryVersions on (latest.EntryId = row.EntryId)
+                    join reference in this.SampleMaterials on (row.EntryId = reference.SampleId)
+                    where (row.Version = latest.Version
+                           && row.Kind = SampleEntryKind.value
+                           && row.Lifecycle = ActiveEntry.value
+                           && reference.SampleVersion = row.Version
+                           && reference.MaterialId = materialId.value)
+                    select row
+                    distinct
+                }
+            |> Seq.toList
+
     type MaterialProxy with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the SQLite materials store (001 §C): every field is one LibraryDatabase.run over the entry-version rows")>]
         static member createInDatabase (database : LibraryDatabase) : MaterialProxy =
             let storageResult (result : Result<'Outcome, StorageError>) : Result<'Outcome, MaterialError> =
                 result |> Result.mapError (fun error -> MaterialStoreUnavailableErr error.describe)
@@ -78,20 +97,8 @@ module MaterialDatabaseStore =
                             context.stageVersion updated |> commitMaterial context))
 
             let referencingSampleNames (context : LibraryDbContext) (materialId : MaterialId) : Result<EntryName list, MaterialError> =
-                query
-                    {
-                        for latest in context.LatestVersions do
-                        join row in context.EntryVersions on (latest.EntryId = row.EntryId)
-                        join reference in context.SampleMaterials on (row.EntryId = reference.SampleId)
-                        where (row.Version = latest.Version
-                               && row.Kind = SampleEntryKind.value
-                               && row.Lifecycle = ActiveEntry.value
-                               && reference.SampleVersion = row.Version
-                               && reference.MaterialId = materialId.value)
-                        select row
-                        distinct
-                    }
-                |> Seq.fold (fun names row ->
+                context.activeSampleRowsUsing materialId
+                |> List.fold (fun names row ->
                     names
                     |> Result.bind (fun names ->
                         row.toStoredVersion

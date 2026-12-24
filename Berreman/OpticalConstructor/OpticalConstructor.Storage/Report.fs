@@ -16,15 +16,21 @@ open OpticalConstructor.Storage.SchemaValidation
 /// Category membership is resolved through the caller's list.
 module MaterialLibrary =
 
+    /// A materialEntry's id as the library file holds it: text, a GUID only once `tryToMaterialId` has read it.
+    type private MaterialEntryIdText =
+        | MaterialEntryIdText of string
+
+        member this.value : string = let (MaterialEntryIdText text) = this in text
+        member this.tryToMaterialId : MaterialId option = MaterialId.tryCreate this.value
+
     /// Metadata-only materialEntry DTO: category display names resolve through the caller's categories
     /// on import and export (spec 0035 step 001; spec 0050 S1.7).
-    [<Softellect.Sys.ElevationBoundary(nameof Softellect.Sys.StorageBoundary, "the library file's materialEntry shape: System.Text.Json binds these fields by name from the file, and dtoToEntry elevates each one at the read")>]
     type private MaterialEntryDto =
         {
-            id : string
-            name : string
-            category : string
-            description : string option
+            id : MaterialEntryIdText
+            name : EntryName
+            category : EntryName
+            description : EntryDescription option
         }
 
     /// The physics of an entry rebuilt from a metadata-only library JSON: vacuum (n = 1 + 0i) as
@@ -55,19 +61,18 @@ module MaterialLibrary =
     let private dtoToEntry (categories : MaterialCategory list) (dto : MaterialEntryDto) : Result<MaterialEntry, StorageError> =
         // Invalid GUIDs and names absent from the caller's categories remain typed errors
         // (spec 0033 step 002 / 0035 step 001; spec 0050 S1.7).
-        let categoryName = CategoryName dto.category
-        match MaterialId.tryCreate dto.id, tryFindCategoryByName categories categoryName with
+        match dto.id.tryToMaterialId, tryFindCategoryByName categories dto.category with
         | Some id, Some category ->
             Ok
                 {
                     id = id
-                    name = EntryName dto.name
+                    name = dto.name
                     category = category.id
-                    description = dto.description |> Option.map EntryDescription
+                    description = dto.description
                     physics = ComplexityPhysics vacuumPlaceholderComplexity
                 }
-        | None, _ -> Error (MalformedJsonErr $"materialEntry id '%s{dto.id}' is not a Guid")
-        | _, None -> Error (MalformedJsonErr $"materialEntry category '%s{dto.category}' is not a known category")
+        | None, _ -> Error (MalformedJsonErr $"materialEntry id '%s{dto.id.value}' is not a Guid")
+        | _, None -> Error (MalformedJsonErr $"materialEntry category '%s{dto.category.value}' is not a known category")
 
     type FileName with
 

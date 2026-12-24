@@ -340,51 +340,46 @@ module MaterialImport =
 
         member this.value = let (TermPower p) = this in p
 
-    /// One coefficient of a formula block (the µm RII convention).
-    type private RiiCoefficient =
-        | RiiCoefficient of float
-
-        member this.value = let (RiiCoefficient c) = this in c
+    type CoefficientValue with
 
         /// The real constant term c·x⁰.
-        member this.realConstTerm : DispersionTerm =
-            { lambda = 0.0; coefficients = [| this.value |]; power = 1; multiplier = 1.0 }
+        member private this.realConstTerm : DispersionTerm =
+            { lambda = CoefficientValue 0.0; coefficients = [| this |]; power = TermExponent 1; multiplier = CoefficientValue 1.0 }
 
         /// This amplitude times x^p for any integer p (a negative p inverts the monomial).
-        member this.realPowerTerm (power : TermPower) : DispersionTerm =
+        member private this.realPowerTerm (power : TermPower) : DispersionTerm =
             let (TermPower p) = power
             let degree = abs p
-            let coefficients = Array.init (degree + 1) (fun i -> if i = degree then 1.0 else 0.0)
-            { lambda = 0.0; coefficients = coefficients; power = (if p >= 0 then 1 else -1); multiplier = this.value }
+            let coefficients = Array.init (degree + 1) (fun i -> CoefficientValue (if i = degree then 1.0 else 0.0))
+            { lambda = CoefficientValue 0.0; coefficients = coefficients; power = TermExponent (if p >= 0 then 1 else -1); multiplier = this }
 
         /// The complex-formula constant term c·x⁰.
-        member this.complexConstTerm : ComplexDispersionTerm =
-            { lambda = Complex.Zero; coefficients = [| Complex.create this.value 0.0 |]; power = 1; multiplier = Complex.One }
+        member private this.complexConstTerm : ComplexDispersionTerm =
+            { lambda = Complex.Zero; coefficients = [| Complex.create this.value 0.0 |]; power = TermExponent 1; multiplier = Complex.One }
 
         /// This amplitude times x^p over Complex for any integer p (a negative p inverts the monomial).
-        member this.complexPowerTerm (power : TermPower) : ComplexDispersionTerm =
+        member private this.complexPowerTerm (power : TermPower) : ComplexDispersionTerm =
             let (TermPower p) = power
             let degree = abs p
             let coefficients = Array.init (degree + 1) (fun i -> if i = degree then Complex.One else Complex.Zero)
-            { lambda = Complex.Zero; coefficients = coefficients; power = (if p >= 0 then 1 else -1); multiplier = Complex.create this.value 0.0 }
+            { lambda = Complex.Zero; coefficients = coefficients; power = TermExponent (if p >= 0 then 1 else -1); multiplier = Complex.create this.value 0.0 }
 
         /// A formula exponent usable in finite term data must be an integer.
-        member this.tryTermPower : TermPower option =
+        member private this.tryTermPower : TermPower option =
             let p = this.value
             let r = Math.Round p
             if abs (p - r) < 1e-9 then Some (TermPower (int r)) else None
 
     /// The coefficients of a formula block in their source's order: a refractiveindex.info page's, or an AGF glass's `CD`
     /// line (spec 0050 S13.2).
-    [<Softellect.Sys.NumericCarrier("the coefficient block of one dispersion formula, a refractiveindex.info page's or an AGF glass's, read by position as the formula is rewritten and lowered to term data (R3; as DispersionModels.SellmeierCoefficients)")>]
     type FormulaCoefficients =
         | FormulaCoefficients of float[]
 
     /// One (amplitude, partner) pair of a formula block: a monomial's exponent, a resonance or an oscillator constant.
     type private CoefficientPair =
         {
-            amplitude : RiiCoefficient
-            partner : RiiCoefficient
+            amplitude : CoefficientValue
+            partner : CoefficientValue
         }
 
         /// Consecutive (amplitude, partner) coefficient pairs of a block; a dangling odd tail drops (the pre-existing
@@ -393,7 +388,7 @@ module MaterialImport =
             let (FormulaCoefficients values) = coefficients
             values
             |> Array.chunkBySize 2
-            |> Array.choose (fun p -> if p.Length = 2 then Some { amplitude = RiiCoefficient p.[0]; partner = RiiCoefficient p.[1] } else None)
+            |> Array.choose (fun p -> if p.Length = 2 then Some { amplitude = CoefficientValue p.[0]; partner = CoefficientValue p.[1] } else None)
             |> Array.toList
 
     /// Whether a Sellmeier page squares its resonances (formula 1) or tabulates them squared already (formula 2).
@@ -404,7 +399,7 @@ module MaterialImport =
     /// Σ cᵢ·x^{pᵢ} coefficient pairs as monomial terms via `build` (real or
     /// complex); zero-amplitude pairs drop, and a non-integer exponent is the
     /// typed unsupported-formula error — finite term data cannot carry λ^2.5.
-    let private monomialTerms (formula : RiiFormulaNumber) (build : RiiCoefficient -> TermPower -> 'Term) (pairs : CoefficientPair list) : Result<'Term list, ImportError> =
+    let private monomialTerms (formula : RiiFormulaNumber) (build : CoefficientValue -> TermPower -> 'Term) (pairs : CoefficientPair list) : Result<'Term list, ImportError> =
         pairs
         |> List.filter (fun pair -> pair.amplitude.value <> 0.0)
         |> List.fold
@@ -422,9 +417,9 @@ module MaterialImport =
     /// polynomial quotient Σ_{k<⌊p/2⌋} a^k·x^(p−2−2k) plus the residual pole
     /// a^⌊p/2⌋·x^(p mod 2)/(x² − a); an odd residual splits exactly at the ±√a
     /// simple poles (complex when a < 0). a = 0 degenerates to the monomial x^(p−2).
-    let private resonantTerms (amplitude : RiiCoefficient) (power : TermPower) (resonance : RiiCoefficient) : ComplexDispersionTerm list =
+    let private resonantTerms (amplitude : CoefficientValue) (power : TermPower) (resonance : CoefficientValue) : ComplexDispersionTerm list =
         let (TermPower p) = power
-        let (RiiCoefficient a) = resonance
+        let (CoefficientValue a) = resonance
         if a = 0.0 then [ amplitude.complexPowerTerm (TermPower (p - 2)) ]
         else
             let m = p / 2
@@ -436,17 +431,17 @@ module MaterialImport =
                         Array.init (degree + 1) (fun i ->
                             let diff = degree - i
                             if diff % 2 = 0 && diff / 2 < m then Complex.create (a ** float (diff / 2)) 0.0 else Complex.Zero)
-                    [ { lambda = Complex.Zero; coefficients = coefficients; power = 1; multiplier = Complex.create amplitude.value 0.0 } ]
+                    [ { lambda = Complex.Zero; coefficients = coefficients; power = TermExponent 1; multiplier = Complex.create amplitude.value 0.0 } ]
             let residual = amplitude.value * a ** float m
             let pole =
                 if p % 2 = 0 then
-                    [ { lambda = Complex.Zero; coefficients = [| Complex.create (-a) 0.0; Complex.Zero; Complex.One |]; power = -1; multiplier = Complex.create residual 0.0 } ]
+                    [ { lambda = Complex.Zero; coefficients = [| Complex.create (-a) 0.0; Complex.Zero; Complex.One |]; power = TermExponent -1; multiplier = Complex.create residual 0.0 } ]
                 else
                     let root = Complex.Sqrt (Complex.create a 0.0)
                     let half = Complex.create (residual / 2.0) 0.0
                     [
-                        { lambda = Complex.Zero; coefficients = [| -root; Complex.One |]; power = -1; multiplier = half }
-                        { lambda = Complex.Zero; coefficients = [| root; Complex.One |]; power = -1; multiplier = half }
+                        { lambda = Complex.Zero; coefficients = [| -root; Complex.One |]; power = TermExponent -1; multiplier = half }
+                        { lambda = Complex.Zero; coefficients = [| root; Complex.One |]; power = TermExponent -1; multiplier = half }
                     ]
             quotient @ pole
 
@@ -462,15 +457,15 @@ module MaterialImport =
         let model =
             Sellmeier
                 {
-                    b = nums.[0] :: (pairs |> List.map (fun pair -> pair.amplitude.value))
+                    b = CoefficientValue nums.[0] :: (pairs |> List.map _.amplitude)
                     c =
-                        0.0
+                        CoefficientValue 0.0
                         :: (pairs
                             |> List.map (fun pair ->
                                 let r = pair.partner.value
                                 match resonance with
-                                | SquaredResonance -> r * r
-                                | PlainResonance -> r))
+                                | SquaredResonance -> CoefficientValue (r * r)
+                                | PlainResonance -> pair.partner))
                     wavelengthUnit = Micrometer
                     thermoOptic = None
                 }
@@ -480,7 +475,7 @@ module MaterialImport =
     let private polynomialAxis (coefficients : FormulaCoefficients) : Result<EpsAxisDispersion, ImportError> =
         let (FormulaCoefficients nums) = coefficients
         monomialTerms (RiiFormulaNumber 3) (fun amplitude p -> amplitude.complexPowerTerm p) (CoefficientPair.pairsOf (FormulaCoefficients nums.[1..]))
-        |> Result.map (fun terms -> ComplexEps { terms = (RiiCoefficient nums.[0]).complexConstTerm :: terms; wavelengthScale = micrometerScale })
+        |> Result.map (fun terms -> ComplexEps { terms = (CoefficientValue nums.[0]).complexConstTerm :: terms; wavelengthScale = micrometerScale })
 
     /// RII formula 4 (the RefractiveIndex.INFO formula): n² = c₀
     /// + c₁·λ^{c₂}/(λ² − c₃^{c₄}) + c₅·λ^{c₆}/(λ² − c₇^{c₈}) + Σ cⱼ·λ^{cⱼ₊₁}
@@ -493,8 +488,8 @@ module MaterialImport =
         let resonant (amplitude : float) (exponent : float) (resonanceBase : float) (resonancePower : float) : Result<ComplexDispersionTerm list, ImportError> =
             if amplitude = 0.0 then Ok []
             else
-                match (RiiCoefficient exponent).tryTermPower with
-                | Some (TermPower p as power) when p >= 0 -> Ok (resonantTerms (RiiCoefficient amplitude) power (RiiCoefficient (resonanceBase ** resonancePower)))
+                match (CoefficientValue exponent).tryTermPower with
+                | Some (TermPower p as power) when p >= 0 -> Ok (resonantTerms (CoefficientValue amplitude) power (CoefficientValue (resonanceBase ** resonancePower)))
                 | Some (TermPower p) -> Error (UnsupportedFormulaErr (RiiFormulaNumber 4, $"negative resonant-term exponent %d{p} is not supported"))
                 | None -> Error (UnsupportedFormulaErr (RiiFormulaNumber 4, $"exponent %g{exponent} is not an integer — not a finite term sum"))
         match resonant c.[1] c.[2] c.[3] c.[4] with
@@ -505,14 +500,14 @@ module MaterialImport =
             | Ok second ->
                 monomialTerms (RiiFormulaNumber 4) (fun amplitude p -> amplitude.complexPowerTerm p) (CoefficientPair.pairsOf (FormulaCoefficients c.[9..]))
                 |> Result.map (fun tail ->
-                    ComplexEps { terms = (RiiCoefficient c.[0]).complexConstTerm :: first @ second @ tail; wavelengthScale = micrometerScale })
+                    ComplexEps { terms = (CoefficientValue c.[0]).complexConstTerm :: first @ second @ tail; wavelengthScale = micrometerScale })
 
     /// RII formula 5 (Cauchy): n = c₀ + Σ cᵢ·λ^{pᵢ} — an n formula directly; k = 0.
     let private cauchyAxis (coefficients : FormulaCoefficients) : Result<EpsAxisDispersion, ImportError> =
         let (FormulaCoefficients nums) = coefficients
         monomialTerms (RiiFormulaNumber 5) (fun amplitude p -> amplitude.realPowerTerm p) (CoefficientPair.pairsOf (FormulaCoefficients nums.[1..]))
         |> Result.map (fun terms ->
-            RealNK { nFormula = { terms = (RiiCoefficient nums.[0]).realConstTerm :: terms; wavelengthScale = micrometerScale }; kFormula = zeroK })
+            RealNK { nFormula = { terms = (CoefficientValue nums.[0]).realConstTerm :: terms; wavelengthScale = micrometerScale }; kFormula = zeroK })
 
     /// RII formula 6 (gases): n = 1 + c₀ + Σ cᵢ/(dᵢ − λ⁻²). Each oscillator is
     /// exact real term data: cᵢ/(dᵢ − x⁻²) = cᵢ·x²/(dᵢ·x² − 1)
@@ -525,30 +520,35 @@ module MaterialImport =
             |> List.collect (fun pair ->
                 let amplitude = pair.amplitude.value
                 let d = pair.partner.value
-                if d = 0.0 then [ (RiiCoefficient (-amplitude)).realPowerTerm (TermPower 2) ]
+                if d = 0.0 then [ (CoefficientValue (-amplitude)).realPowerTerm (TermPower 2) ]
                 else
                     [
-                        (RiiCoefficient (amplitude / d)).realConstTerm
-                        { lambda = 0.0; coefficients = [| -1.0 / d; 0.0; 1.0 |]; power = -1; multiplier = amplitude / (d * d) }
+                        (CoefficientValue (amplitude / d)).realConstTerm
+                        {
+                            lambda = CoefficientValue 0.0
+                            coefficients = [| CoefficientValue (-1.0 / d); CoefficientValue 0.0; CoefficientValue 1.0 |]
+                            power = TermExponent -1
+                            multiplier = CoefficientValue (amplitude / (d * d))
+                        }
                     ])
-        Ok (RealNK { nFormula = { terms = (RiiCoefficient (1.0 + nums.[0])).realConstTerm :: oscillators; wavelengthScale = micrometerScale }; kFormula = zeroK })
+        Ok (RealNK { nFormula = { terms = (CoefficientValue (1.0 + nums.[0])).realConstTerm :: oscillators; wavelengthScale = micrometerScale }; kFormula = zeroK })
 
     /// Herzberger's fixed 0.028 µm² pole — a constant of the PUBLISHED formula
     /// (Herzberger, JOSA 49, 1959), not a unit conversion.
-    let private herzbergerPole : RiiCoefficient = RiiCoefficient 0.028
+    let private herzbergerPole : CoefficientValue = CoefficientValue 0.028
 
     /// RII formula 7 (Herzberger): n = c₀ + c₁/(λ² − 0.028) + c₂/(λ² − 0.028)²
     /// + c₃·λ² + c₄·λ⁴ + c₅·λ⁶ — an n formula directly (absent coefficients
     /// zero); k = 0.
     let private herzbergerAxis (coefficients : FormulaCoefficients) : Result<EpsAxisDispersion, ImportError> =
         let (FormulaCoefficients nums) = coefficients
-        let c = Array.init 6 (fun i -> RiiCoefficient (if i < nums.Length then nums.[i] else 0.0))
-        let pole = [| -herzbergerPole.value; 0.0; 1.0 |]
+        let c = Array.init 6 (fun i -> CoefficientValue (if i < nums.Length then nums.[i] else 0.0))
+        let pole = [| CoefficientValue -herzbergerPole.value; CoefficientValue 0.0; CoefficientValue 1.0 |]
         let terms =
             [
                 c.[0].realConstTerm
-                { lambda = 0.0; coefficients = pole; power = -1; multiplier = c.[1].value }
-                { lambda = 0.0; coefficients = pole; power = -2; multiplier = c.[2].value }
+                { lambda = CoefficientValue 0.0; coefficients = pole; power = TermExponent -1; multiplier = c.[1] }
+                { lambda = CoefficientValue 0.0; coefficients = pole; power = TermExponent -2; multiplier = c.[2] }
                 c.[3].realPowerTerm (TermPower 2)
                 c.[4].realPowerTerm (TermPower 4)
                 c.[5].realPowerTerm (TermPower 6)

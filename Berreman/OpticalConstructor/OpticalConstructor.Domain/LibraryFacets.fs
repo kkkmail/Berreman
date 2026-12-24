@@ -53,8 +53,9 @@ module LibraryFacets =
     // Discrete-value vocabularies (each key doubles as the branch label).
     // =======================================================================
 
-    type CategoryName with
+    type EntryName with
 
+        /// A category's or a material's display name as the branch key of a material facet.
         member this.facetKey : DiscreteKey = DiscreteKey this.value
 
     type Anisotropy with
@@ -422,11 +423,6 @@ module LibraryFacets =
         /// The branch key of a polarizer category (spec 0038 Part F — `PolarizerCategory` is the
         /// polarizer facet value; the DU's own label doubles as the branch label).
         member this.facetKey : DiscreteKey = DiscreteKey this.label
-
-    type EntryName with
-
-        /// A material's display name as the branch key of a material facet.
-        member this.facetKey : DiscreteKey = DiscreteKey this.value
 
     /// The two vocabulary keys of the thin-films facet.
     let hasThinFilmsValue : DiscreteKey = DiscreteKey "Has thin films"

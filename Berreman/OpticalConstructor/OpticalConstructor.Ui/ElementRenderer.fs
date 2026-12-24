@@ -42,6 +42,9 @@ type FrameLength =
     /// The same distance on the other side of the element's centre.
     member this.negated : FrameLength = FrameLength (-this.value)
 
+    /// The distance as the factor that scales a unit axis to it.
+    member this.toVectorScalar : VectorScalar = VectorScalar this.value
+
 /// Whether the renderer draws an element as the selected one.
 type ElementHighlight =
     | ElementHighlighted
@@ -91,10 +94,13 @@ type Drawable =
         let h1 = e.halfWidth.value
         let h2 = e.faceRadius.value
         let corner (sb : float) (s1 : float) (s2 : float) : Vector3 =
+            let along1 = VectorScalar (sb * hb)
+            let along2 = VectorScalar (s1 * h1)
+            let along3 = VectorScalar (s2 * h2)
             Vector3.create
-                (c.x + sb * hb * n1.x + s1 * h1 * n2.x + s2 * h2 * n3.x)
-                (c.y + sb * hb * n1.y + s1 * h1 * n2.y + s2 * h2 * n3.y)
-                (c.z + sb * hb * n1.z + s1 * h1 * n2.z + s2 * h2 * n3.z)
+                (c.x + along1 * n1.x + along2 * n2.x + along3 * n3.x)
+                (c.y + along1 * n1.y + along2 * n2.y + along3 * n3.y)
+                (c.z + along1 * n1.z + along2 * n2.z + along3 * n3.z)
         [ corner 1.0 -1.0 -1.0; corner 1.0 -1.0 1.0; corner 1.0 1.0 1.0; corner 1.0 1.0 -1.0
           corner -1.0 -1.0 -1.0; corner -1.0 -1.0 1.0; corner -1.0 1.0 1.0; corner -1.0 1.0 -1.0 ]
 
@@ -192,6 +198,10 @@ let private offset (centre : Vector3) (basis : OrientedBasis) (local : Vector3) 
         (centre.y + local.x * n1.y + local.y * n2.y + local.z * n3.y)
         (centre.z + local.x * n1.z + local.y * n2.z + local.z * n3.z)
 
+/// The element-frame point at `depth` along N1, on the circle of radius `r` about it, turned by `t` from N2.
+let private ringPoint (depth : FrameLength) (r : FrameLength) (t : Angle) : Vector3 =
+    Vector3.create depth.toVectorScalar (VectorScalar (r.value * cos t.value)) (VectorScalar (r.value * sin t.value))
+
 /// BOTH oriented normals — N1 (teal, beam axis) and N2 (yellow, roll) — always shown, never transparent.
 let private normalsViews (project : Vector3 -> ScreenPoint) (highlight : ElementHighlight) (e : Drawable) : IView list =
     match e.normals with
@@ -199,29 +209,29 @@ let private normalsViews (project : Vector3 -> ScreenPoint) (highlight : Element
     | ShowNormals ->
         let { primaryNormal = n1; secondaryNormal = n2 } = orientedBasis e.placement
         let c = e.centre
-        let half = e.faceRadius.value
+        let half = e.faceRadius.toVectorScalar
         let centre = project c
-        let along (n : Vector3) (len : float) = project (Vector3.create (c.x + len * n.x) (c.y + len * n.y) (c.z + len * n.z))
+        let along (n : Vector3) (len : VectorScalar) = project (Vector3.create (c.x + len * n.x) (c.y + len * n.y) (c.z + len * n.z))
         let w =
             match highlight with
             | ElementHighlighted -> StrokeWidth 3.0
             | ElementNotHighlighted -> StrokeWidth 2.0
-        [ line centre (along n1 (1.8 * half)) n1Color w
-          line centre (along n2 (-(1.3 * half))) n2Color w ]
+        [ line centre (along n1 (VectorScalar 1.8 * half)) n1Color w
+          line centre (along n2 (-(VectorScalar 1.3 * half))) n2Color w ]
 
 let private capPts (project : Vector3 -> ScreenPoint) (basis : OrientedBasis) (centre : Vector3) (d : FrameLength) (r : FrameLength) : Point list =
     [ for k in 0 .. 23 ->
-        let t = 2.0 * System.Math.PI * float k / 24.0
-        (project (offset centre basis (Vector3.create d.value (r.value * cos t) (r.value * sin t)))).toPoint ]
+        let t = Angle (2.0 * System.Math.PI * float k / 24.0)
+        (project (offset centre basis (ringPoint d r t))).toPoint ]
 
 /// The side rails of a cylinder (rim on plane `dA` → rim on plane `dB`). Rail 0 sits at +N2 (the cap top,
 /// opposite the yellow normal) and is the always-visible RED roll SEAM, so the R1 spin is readable where a
 /// symmetric ring of identical rails has no phase. The rest are translucent at `railOpacity`.
 let private railViews (project : Vector3 -> ScreenPoint) (basis : OrientedBasis) (centre : Vector3) (dA : FrameLength) (dB : FrameLength) (r : FrameLength) (rails : RendererControls.RailCount) (railOpacity : RendererControls.RendererOpacity) (w : StrokeWidth) : IView list =
     [ for i in 0 .. rails.value - 1 ->
-        let t = 2.0 * System.Math.PI * float i / float rails.value
-        let a = project (offset centre basis (Vector3.create dA.value (r.value * cos t) (r.value * sin t)))
-        let b = project (offset centre basis (Vector3.create dB.value (r.value * cos t) (r.value * sin t)))
+        let t = Angle (2.0 * System.Math.PI * float i / float rails.value)
+        let a = project (offset centre basis (ringPoint dA r t))
+        let b = project (offset centre basis (ringPoint dB r t))
         if i = 0 then lineT a b seamColor seamOpacity (StrokeWidth (w.value * 1.9))
         else lineT a b edgeColor railOpacity w ]
 
@@ -230,24 +240,25 @@ let private railViews (project : Vector3 -> ScreenPoint) (basis : OrientedBasis)
 /// sphere sagitta. Both `rimD`/`apexD` are within ±halfLen so nothing bulges out of the box. The rim FILL
 /// uses `faceOpacity`; the inner circles + meridians use `lineOpacity`.
 let private capSurface (project : Vector3 -> ScreenPoint) (basis : OrientedBasis) (centre : Vector3) (r : FrameLength) (rimD : FrameLength) (apexD : FrameLength) (circles : RendererControls.CapCircles) (radials : RendererControls.CapRadials) (fillC : Color) (strokeC : Color) (faceOpacity : RendererControls.RendererOpacity) (lineOpacity : RendererControls.RendererOpacity) (w : StrokeWidth) : IView list =
-    let dAt (rho : float) : float = apexD.value + (rimD.value - apexD.value) * (1.0 - sqrt (max 0.0 (1.0 - (rho / r.value) ** 2.0)))
-    let ringPts (rho : float) : Point list =
+    let dAt (rho : FrameLength) : FrameLength =
+        FrameLength (apexD.value + (rimD.value - apexD.value) * (1.0 - sqrt (max 0.0 (1.0 - (rho.value / r.value) ** 2.0))))
+    let ringPts (rho : FrameLength) : Point list =
         [ for k in 0 .. 23 ->
-            let t = 2.0 * System.Math.PI * float k / 24.0
-            (project (offset centre basis (Vector3.create (dAt rho) (rho * cos t) (rho * sin t)))).toPoint ]
+            let t = Angle (2.0 * System.Math.PI * float k / 24.0)
+            (project (offset centre basis (ringPoint (dAt rho) rho t))).toPoint ]
     let meridianSteps = 12
-    let meridian (t : float) : IView =
+    let meridian (t : Angle) : IView =
         let pts =
             [ for j in 0 .. meridianSteps ->
-                let rho = r.value * (1.0 - float j / float meridianSteps)
-                (project (offset centre basis (Vector3.create (dAt rho) (rho * cos t) (rho * sin t)))).toPoint ]
+                let rho = FrameLength (r.value * (1.0 - float j / float meridianSteps))
+                (project (offset centre basis (ringPoint (dAt rho) rho t))).toPoint ]
         Polyline.create [ Polyline.points pts; Polyline.stroke (brushA lineOpacity strokeC); Polyline.strokeThickness (w.value * 0.6) ] :> IView
     let innerCircle (k : int) : IView =
-        let rho = r.value * float k / float (circles.value + 1)
+        let rho = FrameLength (r.value * float k / float (circles.value + 1))
         Polygon.create [ Polygon.points (ringPts rho); Polygon.fill (brushA noFill fillC); Polygon.stroke (brushA lineOpacity strokeC); Polygon.strokeThickness (w.value * 0.5) ] :> IView
-    [ Polygon.create [ Polygon.points (ringPts r.value); Polygon.fill (brushA faceOpacity fillC); Polygon.stroke (brush strokeC); Polygon.strokeThickness w.value ] :> IView ]
+    [ Polygon.create [ Polygon.points (ringPts r); Polygon.fill (brushA faceOpacity fillC); Polygon.stroke (brush strokeC); Polygon.strokeThickness w.value ] :> IView ]
     @ [ for k in 1 .. circles.value -> innerCircle k ]
-    @ [ for i in 0 .. radials.value - 1 -> meridian (2.0 * System.Math.PI * float i / float radials.value) ]
+    @ [ for i in 0 .. radials.value - 1 -> meridian (Angle (2.0 * System.Math.PI * float i / float radials.value)) ]
 
 /// A flat element as a 3-D CYLINDER (axis = teal N1): two FLAT caps joined by the side rails.
 let private cylinderViews (cfg : RendererControls.RendererControlsState) (project : Vector3 -> ScreenPoint) (highlight : ElementHighlight) (e : Drawable) : IView list =
@@ -304,8 +315,8 @@ let private mirrorViews (cfg : RendererControls.RendererControlsState) (project 
 let private codeLabel (project : Vector3 -> ScreenPoint) (highlight : ElementHighlight) (e : Drawable) : IView =
     let c = project e.centre
     TextBlock.create [
-        TextBlock.left (c.sx + 8.0)
-        TextBlock.top (c.sy - 26.0)
+        TextBlock.left (c.sx.value + 8.0)
+        TextBlock.top (c.sy.value - 26.0)
         TextBlock.text e.caption.value
         TextBlock.fontWeight (match highlight with ElementHighlighted -> FontWeight.Bold | ElementNotHighlighted -> FontWeight.SemiBold)
         TextBlock.foreground (brush codeColor)

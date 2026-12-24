@@ -15,7 +15,7 @@ open OpticalConstructor.TestWindows.SnapToBeamView
 module SnapToBeamTests =
 
     let private close (a : float) (b : float) : bool = abs (a - b) <= 1.0e-9
-    let private sourceX (m : SnapToBeamModel) : float = (m.source.placementPoint.toVector3).x
+    let private sourceX (m : SnapToBeamModel) : float = (m.source.placementPoint.toVector3).x.value
 
     [<Fact>]
     let ``at rest the elements snap onto the +X central ray at their cumulative gaps`` () =
@@ -25,8 +25,8 @@ module SnapToBeamTests =
         Assert.Equal(List.length cum, List.length snaps)
         List.zip snaps cum
         |> List.iter (fun (s, d) ->
-            Assert.True(close s.position.y 0.0, "on the central ray (y = 0)")
-            Assert.True(close s.position.x (sourceX m + d / 1.0<meter>), $"at the cumulative gap along +X (got x = {s.position.x})"))
+            Assert.True(close s.position.y.value 0.0, "on the central ray (y = 0)")
+            Assert.True(close s.position.x.value (sourceX m + d / 1.0<meter>), $"at the cumulative gap along +X (got x = {s.position.x.value})"))
 
     [<Fact>]
     let ``rotating the source re-aims the beam and the elements snap to it (same distance, new direction)`` () =
@@ -37,18 +37,18 @@ module SnapToBeamTests =
         let cum = m.cumulativeGaps
         List.zip snaps cum
         |> List.iter (fun (s, d) ->
-            let dx = s.position.x - srcV.x
-            let dy = s.position.y - srcV.y
-            let dz = s.position.z - srcV.z
+            let dx = s.position.x.value - srcV.x.value
+            let dy = s.position.y.value - srcV.y.value
+            let dz = s.position.z.value - srcV.z.value
             Assert.True(close (sqrt (dx * dx + dy * dy + dz * dz)) (d / 1.0<meter>), "same along-ray distance from the source")
-            Assert.True(abs s.position.y > 1.0e-6, "swung off the central ray (y <> 0)"))
+            Assert.True(abs s.position.y.value > 1.0e-6, "swung off the central ray (y <> 0)"))
 
     [<Fact>]
     let ``Reset returns the source to R2 = 0 and the elements back onto the central ray`` () =
         let turned = updateSnapToBeam (RotateSourceBy (BarDegrees 40.0)) (initSnapToBeam ())
         let reset = updateSnapToBeam ResetSource turned
         Assert.True(close reset.sourceR2.value 0.0)
-        Assert.True(reset.snapped |> List.forall (fun s -> close s.position.y 0.0), "all back on the central ray")
+        Assert.True(reset.snapped |> List.forall (fun s -> close s.position.y.value 0.0), "all back on the central ray")
 
     [<Fact>]
     [<Trait("Category", "ui-smoke")>]

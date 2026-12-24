@@ -31,12 +31,8 @@
     A project that did not type check under the analyzer fails the run as not analyzed: the CLI only warns of it in its
     log, and the rules saw nothing in that code (STL spec 0256 .manual/011).
 
-    KNOWN FINDINGS. Elevation/elevation-known-findings.json (STL's format) records the findings the tree had when
-    the gates were set up, each with the ledger it waits on (spec 0048 .manual/002). A recorded finding counts in
-    the ELEV-KNOWN summary and does not fail the run; any other finding does. An entry found fewer times than
-    recorded is stale and fails, so a fix removes its entry in the same change and the list only shrinks. An entry
-    is judged whenever a project compiling its file was analyzed (every entry under -All). -NoKnownFindings fails
-    on every finding.
+    Every finding of an enforced rule fails the run: there is no list of findings to let through (STL spec 0256
+    .manual/015).
 
     In scope: every F# project of Berreman/Berreman.slnx except the vendored MathNetNumerics. The test projects
     are in, as in STL's gate: the analyzers hold them to ELEV026 alone (no reflection in tests, STL spec 0256
@@ -69,9 +65,6 @@ param(
 
     # Rule ids this run does not enforce. Suppressed findings are still counted, so an exclusion is never invisible.
     [string[]] $ExcludeRules = @(),
-
-    # Fail on the findings elevation-known-findings.json records as well.
-    [switch] $NoKnownFindings,
 
     # Concurrent analyzer processes. Each peaks at 2-7 GB (STL spec 0200 step 089).
     [int] $Throttle = 4,
@@ -108,34 +101,6 @@ trap {
     Write-GateFailure "elevation gate crashed: $($_.Exception.Message)"
     Write-Host 'ELEV-GATE: FAILED - the gate driver did not complete'
     exit 3
-}
-
-# Printable ASCII, whitespace collapsed: the key STL's known-findings list compares messages by.
-function ConvertTo-KnownFindingText([string] $Text) {
-    (($Text -replace '[^\x20-\x7E]', '') -replace '\s+', ' ').Trim()
-}
-
-# Read before any analysis, so a malformed list fails in seconds, not after the run.
-$knownPath = Join-Path $PSScriptRoot 'elevation-known-findings.json'
-$knownEntries = @()
-if (-not $NoKnownFindings -and (Test-Path -LiteralPath $knownPath)) {
-    $knownDoc = Get-Content -LiteralPath $knownPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($knownDoc.version -ne 1) { Exit-GateError "$knownPath is not version 1" 'known-findings list unreadable' }
-    foreach ($e in @($knownDoc.findings)) {
-        $names = @($e.PSObject.Properties.Name)
-        foreach ($field in 'rule', 'file', 'message', 'ruling') {
-            if (($names -notcontains $field) -or [string]::IsNullOrWhiteSpace([string] $e.$field)) {
-                Exit-GateError "an entry of $knownPath has no $field - every entry names the ruling it waits on" 'known-findings list unreadable'
-            }
-        }
-        if (($names -notcontains 'count') -or [int] $e.count -lt 1) {
-            Exit-GateError "the $($e.rule) entry for $($e.file) in $knownPath needs a count of at least 1" 'known-findings list unreadable'
-        }
-        $knownEntries += [pscustomobject]@{
-            Rule = [string] $e.rule; File = [string] $e.file; Message = (ConvertTo-KnownFindingText ([string] $e.message))
-            Times = [int] $e.count; Ruling = [string] $e.ruling
-        }
-    }
 }
 
 function ConvertTo-RepoRelative([string] $Path) {
@@ -510,65 +475,26 @@ foreach ($o in ($outcomes | Sort-Object Rel)) {
 # A source-linked file is analyzed once per project compiling it; report each finding once.
 $enforced = @($enforced | Sort-Object Uri, Line, Column, Rule, Text -Unique)
 
-# --- known findings: New fails, Known is recorded, Stale (found fewer times than recorded) fails ---------------
-$recorded = @{}
-foreach ($e in $knownEntries) { $recorded["$($e.Rule)|$($e.File)|$($e.Message)"] = $e }
-$used = @{}
-$known = @()
-$new = @()
-foreach ($f in $enforced) {
-    $key = "$($f.Rule)|$($f.Uri)|$(ConvertTo-KnownFindingText $f.Text)"
-    $taken = 0
-    if ($used.ContainsKey($key)) { $taken = $used[$key] }
-    if ($recorded.ContainsKey($key) -and $taken -lt $recorded[$key].Times) { $used[$key] = $taken + 1; $known += $f }
-    else { $new += $f }
-}
-$analyzed = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-foreach ($o in @($outcomes | Where-Object { $_.Parsed })) { [void] $analyzed.Add($o.Rel) }
-$stale = @()
-foreach ($e in $knownEntries) {
-    if ($ExcludeRules -contains $e.Rule) { continue }
-    $owners = @()
-    if ($compiledBy.ContainsKey($e.File.ToLowerInvariant())) { $owners = @($compiledBy[$e.File.ToLowerInvariant()]) }
-    $judged = $All -or (@($owners | Where-Object { $analyzed.Contains($_) }).Count -gt 0)
-    if (-not $judged) { continue }
-    $key = "$($e.Rule)|$($e.File)|$($e.Message)"
-    $found = 0
-    if ($used.ContainsKey($key)) { $found = $used[$key] }
-    if ($found -lt $e.Times) { $stale += [pscustomobject]@{ Entry = $e; Found = $found } }
-}
-
-if ($known.Count -gt 0) {
-    $knownByRule = @($known | Group-Object Rule | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Count)" })
-    $rulings = @($knownEntries | ForEach-Object { $_.Ruling } | Sort-Object -Unique)
-    Write-Host "ELEV-KNOWN: $($known.Count) recorded finding(s) still present, not failing ($($knownByRule -join ' ')) - $($rulings -join '; ')"
-}
 $printed = 0
-foreach ($f in $new) {
+foreach ($f in $enforced) {
     if ($printed -ge $MaxReported) { break }
     Write-GateFailure ("{0} {1}:{2}:{3} - {4}" -f $f.Rule, $f.Uri, $f.Line, $f.Column, $f.Text)
     $printed++
 }
-if ($new.Count -gt $printed) {
-    Write-Host "ELEV-GATE: NOTE - $($new.Count - $printed) further finding(s) not printed; the full reports are in $OutDir"
+if ($enforced.Count -gt $printed) {
+    Write-Host "ELEV-GATE: NOTE - $($enforced.Count - $printed) further finding(s) not printed; the full reports are in $OutDir"
 }
-$printed = 0
-foreach ($st in $stale) {
-    if ($printed -ge $MaxReported) { break }
-    Write-GateFailure ("{0} {1} - recorded {2} time(s), found {3}: remove the fixed finding from Elevation/elevation-known-findings.json - {4}" -f $st.Entry.Rule, $st.Entry.File, $st.Entry.Times, $st.Found, $st.Entry.Message)
-    $printed++
-}
-$byRule = @($new | Group-Object Rule | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Count)" })
+$byRule = @($enforced | Group-Object Rule | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Count)" })
 if ($byRule.Count -gt 0) { Write-Host "ELEV-RULES: $($byRule -join ' ')" }
 
-$suffix = "in $($targets.Count) project(s), $([int] $clock.Elapsed.TotalSeconds)s [excluded rules: $excludedLabel; suppressed findings: $suppressedTotal; known findings: $($known.Count)]"
+$suffix = "in $($targets.Count) project(s), $([int] $clock.Elapsed.TotalSeconds)s [excluded rules: $excludedLabel; suppressed findings: $suppressedTotal]"
 if ($toolFailures -gt 0) {
-    Write-Host "ELEV-GATE: FAILED - $toolFailures project(s) did not analyze, $($new.Count) new finding(s) $suffix"
+    Write-Host "ELEV-GATE: FAILED - $toolFailures project(s) did not analyze, $($enforced.Count) finding(s) $suffix"
     exit 3
 }
-if ($new.Count -gt 0 -or $stale.Count -gt 0) {
-    Write-Host "ELEV-GATE: FAILED - $($new.Count) new finding(s), $($stale.Count) stale known finding(s) $suffix"
+if ($enforced.Count -gt 0) {
+    Write-Host "ELEV-GATE: FAILED - $($enforced.Count) finding(s) $suffix"
     exit 1
 }
-Write-Host "ELEV-GATE: OK - 0 new finding(s) $suffix"
+Write-Host "ELEV-GATE: OK - 0 finding(s) $suffix"
 exit 0

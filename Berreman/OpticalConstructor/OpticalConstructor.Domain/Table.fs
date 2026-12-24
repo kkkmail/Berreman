@@ -80,9 +80,9 @@ module Table =
         /// come first, counter-clockwise from `(-L/2, -W/2)`, then the four BOTTOM-face corners
         /// (z = -T/2) in the same order, so `TableView.plateEdges` can index them.
         member table.plateCorners3D : Placement.Vector3 list =
-            let hl = (table.length / 2.0) / 1.0<meter>
-            let hw = (table.width / 2.0) / 1.0<meter>
-            let ht = (table.thickness / 2.0) / 1.0<meter>
+            let hl = Placement.VectorScalar ((table.length / 2.0) / 1.0<meter>)
+            let hw = Placement.VectorScalar ((table.width / 2.0) / 1.0<meter>)
+            let ht = Placement.VectorScalar ((table.thickness / 2.0) / 1.0<meter>)
             [ Placement.Vector3.create (-hl) (-hw) ht        // 0 top
               Placement.Vector3.create   hl  (-hw) ht        // 1 top
               Placement.Vector3.create   hl    hw  ht        // 2 top

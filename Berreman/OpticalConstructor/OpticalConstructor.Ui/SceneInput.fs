@@ -27,4 +27,4 @@ module SceneInput =
             match canvas with
             | Some c -> e.GetPosition c
             | None -> e.GetPosition null
-        { sx = p.X; sy = p.Y }
+        { sx = CanvasLength p.X; sy = CanvasLength p.Y }

@@ -25,9 +25,9 @@ module SnapToReflectedTests =
     let private mirrorR1Degrees (m : SnapToReflectedModel) : float = (List.item 1 m.elements).r1.degrees
 
     let private separation (a : RayModel.SnappedElement) (b : RayModel.SnappedElement) : float =
-        let dx = a.position.x - b.position.x
-        let dy = a.position.y - b.position.y
-        let dz = a.position.z - b.position.z
+        let dx = a.position.x.value - b.position.x.value
+        let dy = a.position.y.value - b.position.y.value
+        let dz = a.position.z.value - b.position.z.value
         sqrt (dx * dx + dy * dy + dz * dz)
 
     [<Fact>]
@@ -54,18 +54,18 @@ module SnapToReflectedTests =
         let m = initSnapToReflected ()
         let mir = mirrorSnap m
         // The beam arrives travelling +X and leaves travelling -Y: it is REFLECTED 90°, not passed through.
-        Assert.True(close mir.incoming.x 1.0 && close mir.incoming.y 0.0, "incident travels +X")
-        Assert.True(close mir.outgoing.x 0.0 && close mir.outgoing.y -1.0, $"reflected travels -Y (got {mir.outgoing.x}, {mir.outgoing.y})")
-        let dot = mir.incoming.x * mir.outgoing.x + mir.incoming.y * mir.outgoing.y + mir.incoming.z * mir.outgoing.z
+        Assert.True(close mir.incoming.x.value 1.0 && close mir.incoming.y.value 0.0, "incident travels +X")
+        Assert.True(close mir.outgoing.x.value 0.0 && close mir.outgoing.y.value -1.0, $"reflected travels -Y (got {mir.outgoing.x.value}, {mir.outgoing.y.value})")
+        let dot = mir.incoming.x.value * mir.outgoing.x.value + mir.incoming.y.value * mir.outgoing.y.value + mir.incoming.z.value * mir.outgoing.z.value
         Assert.True(abs dot < 1.0e-9, "the reflected beam is perpendicular to the incident beam at R2 = 45 (it did not go straight through)")
         // The detector sits ON the reflected ray: (detector − mirror) points along the mirror's outgoing dir.
         let det = detectorSnap m
-        let dx = det.position.x - mir.position.x
-        let dy = det.position.y - mir.position.y
-        let dz = det.position.z - mir.position.z
+        let dx = det.position.x.value - mir.position.x.value
+        let dy = det.position.y.value - mir.position.y.value
+        let dz = det.position.z.value - mir.position.z.value
         let len = sqrt (dx * dx + dy * dy + dz * dz)
         Assert.True(len > 1.0e-9, "the detector is downstream of the mirror")
-        Assert.True(close (dx / len) mir.outgoing.x && close (dy / len) mir.outgoing.y && close (dz / len) mir.outgoing.z,
+        Assert.True(close (dx / len) mir.outgoing.x.value && close (dy / len) mir.outgoing.y.value && close (dz / len) mir.outgoing.z.value,
                     "the detector lies on the reflected ray")
 
     [<Fact>]
@@ -93,15 +93,15 @@ module SnapToReflectedTests =
         // direction — and therefore the snapped detector — is unchanged.
         let a = (detectorSnap baseM).position
         let b = (detectorSnap spun).position
-        Assert.True(close a.x b.x && close a.y b.y && close a.z b.z,
-                    $"R1 left the reflected detector unchanged (got {b.x}, {b.y}, {b.z} vs {a.x}, {a.y}, {a.z})")
+        Assert.True(close a.x.value b.x.value && close a.y.value b.y.value && close a.z.value b.z.value,
+                    $"R1 left the reflected detector unchanged (got {b.x.value}, {b.y.value}, {b.z.value} vs {a.x.value}, {a.y.value}, {a.z.value})")
 
     // ----- Part C: elements on the reflected beam are oriented RELATIVE to that beam -----
 
     let private closeVec (a : Vector3) (b : Vector3) : bool =
-        abs (a.x - b.x) <= 1.0e-6 && abs (a.y - b.y) <= 1.0e-6 && abs (a.z - b.z) <= 1.0e-6
+        abs (a.x.value - b.x.value) <= 1.0e-6 && abs (a.y.value - b.y.value) <= 1.0e-6 && abs (a.z.value - b.z.value) <= 1.0e-6
 
-    let private dot (a : Vector3) (b : Vector3) : float = a.x * b.x + a.y * b.y + a.z * b.z
+    let private dot (a : Vector3) (b : Vector3) : float = a.x.value * b.x.value + a.y.value * b.y.value + a.z.value * b.z.value
 
     /// The detector's DRAWN primary normal N1 (it is element 2, the one on the reflected beam).
     let private detectorDrawN1 (m : SnapToReflectedModel) : Vector3 =
@@ -117,7 +117,7 @@ module SnapToReflectedTests =
         let m = initSnapToReflected ()
         Assert.True(closeVec (detectorDrawN1 m) (reflectedDir m), "the detector (dialled 0) faces the reflected beam")
         // At mirror R2 = 45 the reflected beam is −Y, so the detector faces −Y.
-        Assert.True(close (detectorDrawN1 m).x 0.0 && close (detectorDrawN1 m).y -1.0, "the detector faces −Y")
+        Assert.True(close (detectorDrawN1 m).x.value 0.0 && close (detectorDrawN1 m).y.value -1.0, "the detector faces −Y")
 
     [<Fact>]
     let ``rotating the mirror R2 keeps the detector facing the new reflected beam`` () =

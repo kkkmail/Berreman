@@ -83,7 +83,7 @@ let updateElementMovement (msg : ElementMovementMsg) (model : ElementMovementMod
     | DragTo sp ->
         match model.dragging with
         // Screen x → table x for the fixed top-down view (no pan / zoom): the inverse of `TableScene.projectOnScene`.
-        | ElementSliding -> model.slidTo (BarMeters ((sp.sx - TableScene.center.sx) / TableScene.pixelsPerMeter.value))
+        | ElementSliding -> model.slidTo (BarMeters ((sp.sx - TableScene.center.sx).value / TableScene.pixelsPerMeter.value))
         | ElementNotSliding -> model
     | EndDrag -> { model with dragging = ElementNotSliding }
     | ResetPosition -> model.slidTo (BarMeters 0.0)
@@ -109,7 +109,7 @@ type ElementMovementModel with
         let ha = defaultElementZoom.value * (model.element.box.a2 / 2.0 / 1.0<meter>)
         let corners =
             [ (cx - hb, -ha); (cx + hb, -ha); (cx + hb, ha); (cx - hb, ha) ]
-            |> List.map (fun (x, y) -> (TableScene.projectOnScene model.view (Vector3.create x y 0.0)).toPoint)
+            |> List.map (fun (x, y) -> (TableScene.projectOnScene model.view (Vector3.create (VectorScalar x) (VectorScalar y) VectorScalar.zero)).toPoint)
         Polygon.create [
             Polygon.points corners
             Polygon.fill (brush elementFillColor)

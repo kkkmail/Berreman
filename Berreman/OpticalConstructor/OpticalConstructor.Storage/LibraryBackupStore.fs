@@ -45,6 +45,20 @@ module LibraryBackupStore =
                 | true, number when number >= 2 -> Some (LibraryBackupSequence number)
                 | _ -> None
 
+    type LibraryBackupName with
+
+        /// The backup's file in the backups folder.
+        member private this.fileIn (backups : FolderName) : FileName = (FileName this.value).combine backups
+
+    type FileName with
+
+        /// Copies this closed library's file to the backup, then deletes it and its SQLite sidecars (spec 0050 S2.4).
+        member private this.moveLibraryTo (backup : FileName) : unit =
+            File.Copy(this.value, backup.value)
+            File.Delete(this.value)
+            for suffix in [ "-wal"; "-shm"; "-journal" ] do
+                File.Delete($"{this.value}{suffix}")
+
     type private LibraryBackupFileInfo =
         {
             time : LibraryBackupTime
@@ -53,7 +67,6 @@ module LibraryBackupStore =
 
         member this.name : LibraryBackupName = LibraryBackupName $"library-{this.time.fileStamp}{this.sequence.fileSuffix}.db"
 
-        [<ElevationBoundary(nameof StorageBoundary, "spec 0050 S2.4: backup and recreation share collision-free filename selection; their boundaries catch IO errors")>]
         static member nextName (backups : FolderName) (time : LibraryBackupTime) : LibraryBackupName =
             let rec firstAvailable (sequence : LibraryBackupSequence) : LibraryBackupName =
                 let info : LibraryBackupFileInfo =
@@ -62,7 +75,7 @@ module LibraryBackupStore =
                         sequence = sequence
                     }
                 let name = info.name
-                let file = FileName (Path.Combine(backups.value, name.value))
+                let file = name.fileIn backups
                 if File.Exists(file.value) || Directory.Exists(file.value) then firstAvailable sequence.next
                 else name
             firstAvailable LibraryBackupSequence.first
@@ -82,10 +95,7 @@ module LibraryBackupStore =
 
     type LibraryBackupProxy with
 
-        [<ElevationBoundary(nameof StorageBoundary, "the library backup store (001 §C): VACUUM INTO and the online restore over the backups folder")>]
         static member createInDatabase (database : LibraryDatabase) (backups : FolderName) (now : unit -> LibraryBackupTime) : LibraryBackupProxy =
-            let backupFile (name : LibraryBackupName) : FileName = FileName (Path.Combine(backups.value, name.value))
-
             let nextBackupName () : LibraryBackupName =
                 LibraryBackupFileInfo.nextName backups (now ())
 
@@ -109,7 +119,7 @@ module LibraryBackupStore =
                         try
                             Directory.CreateDirectory(backups.value) |> ignore
                             let name = nextBackupName ()
-                            database.vacuumInto (backupFile name)
+                            database.vacuumInto (name.fileIn backups)
                             |> Result.mapError (fun error -> LibraryBackupFailedErr error.describe)
                             |> Result.map (fun () -> name)
                         with error -> Error (LibraryBackupFailedErr $"'{backups.value}': {error.Message}")
@@ -122,7 +132,7 @@ module LibraryBackupStore =
                             else
                                 try
                                     let before = nextBackupName ()
-                                    database.restoreFrom (backupFile name) (backupFile before)
+                                    database.restoreFrom (name.fileIn backups) (before.fileIn backups)
                                     |> Result.mapError (fun error -> LibraryRestoreFailedErr error.describe)
                                     |> Result.map (fun () -> before)
                                 with error -> Error (LibraryRestoreFailedErr $"'{backups.value}': {error.Message}"))
@@ -132,10 +142,10 @@ module LibraryBackupStore =
 
         /// The full path of the library's file, read from the connection string alone; touches no file (spec 0050 S5.3).
         /// None for an in-memory library (`:memory:` or `Mode=Memory`) or a connection string that names no file.
-        [<ElevationBoundary(nameof StorageBoundary, "spec 0050 S5.3: SqliteConnectionStringBuilder and Path.GetFullPath throw on malformed text; caught here")>]
+        /// The driver and `Path.GetFullPath` throw on malformed text.
         static member tryFileOf (connectionString : ConnectionString) : FileName option =
             try
-                let builder = SqliteConnectionStringBuilder(connectionString.value)
+                let builder = connectionString.newSqliteBuilder ()
                 if builder.DataSource = ":memory:" || builder.Mode = SqliteOpenMode.Memory || String.IsNullOrEmpty builder.DataSource then None
                 else
                     let file = FileName (Path.GetFullPath(builder.DataSource))
@@ -144,18 +154,13 @@ module LibraryBackupStore =
 
         /// Copies a closed library into Backups before replacing it with an empty stamped library (spec 0050 S2.4).
         /// In-memory and missing libraries are created without a backup; a failed copy leaves the old files intact.
-        [<ElevationBoundary(nameof StorageBoundary, "spec 0050 S24-RECREATE: copy the closed SQLite file before deleting it and its sidecars; catch filesystem failures")>]
         static member recreate (connectionString : ConnectionString) (backups : FolderName) (now : unit -> LibraryBackupTime) : Result<LibraryDatabase, StorageError> =
             try
                 match LibraryDatabase.tryFileOf connectionString with
                 | Some file when File.Exists(file.value) ->
                     Directory.CreateDirectory(backups.value) |> ignore
                     let name = LibraryBackupFileInfo.nextName backups (now ())
-                    let backup = FileName (Path.Combine(backups.value, name.value))
-                    File.Copy(file.value, backup.value)
-                    File.Delete(file.value)
-                    for suffix in [ "-wal"; "-shm"; "-journal" ] do
-                        File.Delete($"{file.value}{suffix}")
+                    file.moveLibraryTo (name.fileIn backups)
                 | Some _
                 | None -> ()
                 LibraryDatabase.openOrCreate connectionString
